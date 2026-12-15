@@ -112,6 +112,17 @@ awada_api(action="events", eventType="SERVICE_EVENT", limit=20)
 
 WS 在 OpenClaw 持久入站队列可靠接收后 ACK；入库失败不 ACK。`MESSAGE_NEW` 才进入聊天和 slash；服务事件与 `OPERATION_RESULT` 保存到本地事件存储后完成消费，不唤起 LLM。`OPERATION_RESULT` 同时用于结束对应操作的等待；仅接受匹配操作 ID、账号凭据和 lane 的系统结果。工具中统一用 `SERVICE_EVENT` 查询服务事件，不暴露内部传输字段。事件存储最多 2000 条、最长七天，可通过 `awada_api events` 查询。服务端 stream 仅保留约 1000 条，长时间离线不能保证远端历史完整。
 
+## 客户端发送诊断
+
+WorkTool 与 Qiwe 共用 `awada/send` 日志，结构化字段的 schema 为 `awada.client.send.v1`。发送关键过程以 INFO 单独保留到宿主日志，不要求将全局日志级别从 warn 调低；失败以 ERROR 记录。按 `inboundEventId`、`requestId`、同一次尝试的 `attemptId` 串联；`scopeFp` 对应本地 `submissions-<scopeFp>` 登记范围，凭据和通道只记指纹。
+
+- `submission.registered` / `submission.ready`：分别表示预登记已写入、登记查验完成；没有后续阶段时可区分本地查验与提交路径。
+- `http.start`：准备调用 fetch，不证明请求已发到网络或已到达 Relay；`http.response` 记录 HTTP 状态和响应头中的 Relay 请求 ID；`http.complete` 表示响应已读取、解析并通过 API 检查。
+- `submission.accepted`：已获得含事件 ID 和 stream ID 的受理回执；`submission.persisted` 表示本地回执已保存；`submission.reused` 表示复用了已有回执，没有再次提交。
+- `http.failed`、`submission.failed`、`outbound.failed`、`reply.failed` 记录失败阶段，以及可用的耗时、HTTP 状态和有界异常类型/底层错误码链，覆盖请求构造、连接、响应读取/解析、本地登记与自动回复分发。`receiptReceived=true` 表示本次已取得回执或读取到旧回执，仍需结合后续执行结果判断发送状态。
+
+日志不记录消息正文、收发人、附件、完整 URL、鉴权值、异常原文或堆栈；非标准关联 ID 记指纹。日志写入异常不改变原发送结果。日志诊断不改变幂等、超时、重试或结果确认规则，不自动补发。受理回执仅表示入队，最终送达仍以执行回执为准。
+
 ## 本地 slash
 
 默认读取 `<OpenClaw stateDir>/awada/commands.json`；或配置 `plugins.entries.awada.config.commandsFile`。相对路径以 stateDir 为基准。格式见 [examples/commands.json](./examples/commands.json)。

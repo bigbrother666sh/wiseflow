@@ -67,7 +67,7 @@ xiaobei软件开源免费，但如果担心踩坑或懒得折腾，我们也提�
 
 > 💡 **套餐选择**：前期熟悉安装可选 **Lite 版 39 元/月**；正常使用建议 **Standard 版 139 元/月**。
 
-> 🎬 **想用视频生成能力？** 默认使用百炼Token Plan内的 wan3.0 或者 happyhorse 1.1；配置 `MODELSTUDIO_API_KEY` 和 `WORKSPACE_ID` 后，使用百炼业务空间的 Wan3.0。
+> 🎬 **想用视频生成能力？** 默认复用 `AWK_API_KEY` 走百炼 Token Plan；配置 `MODELSTUDIO_API_KEY` 和 `WORKSPACE_ID` 后使用百炼业务空间。两种套餐均优先使用 `happywan`，参数兼容时回退 `wan3.0-video`。
 
 > 视频生成还支持火山 Seedance 和 MiniMax H3，详见下方[视频生成模型配置](#-视频生成模型配置)。
 
@@ -194,20 +194,20 @@ bash scripts/update.sh --skip-sync
 >
 > | 平台 | 环境变量 | 模型 |
 > |------|---------|------|
-> | 阿里云百炼 Agent Plan（默认） | `AWK_API_KEY` | `happyhorse-1.1-i2v` / `happyhorse-1.1-t2v` / `happyhorse-1.1-r2v` |
-> | 阿里云百炼业务空间（可选） | `WORKSPACE_ID` + `MODELSTUDIO_API_KEY`（或 `DASHSCOPE_API_KEY`） | `wan3.0-video` → `wan3.0-video-prime`，统一处理文生、首帧/首尾帧及多模态参考 |
+> | 阿里云百炼 Token Plan（默认） | `AWK_API_KEY` | `happywan` → `wan3.0-video`，文生、图生与多模态参考共用 |
+> | 阿里云百炼业务空间（可选） | `WORKSPACE_ID` + `MODELSTUDIO_API_KEY`（或 `DASHSCOPE_API_KEY`） | `happywan` → `wan3.0-video`，文生、图生与多模态参考共用 |
 > | 火山引擎方舟 | `VOLC_SEEDANCE_API_KEY` | `doubao-seedance-2-5-260628` → `doubao-seedance-2-0-fast-260128` |
 > | minimax海螺 | `MINIMAX_API_KEY` | `minimax-H3` |
 >
 > 只配置百炼 `AWK_API_KEY` 时自动走 Agent Plan；若已有其他视频凭据，自动选择顺序为 MiniMax → 火山 → 百炼业务空间 → 百炼 Agent Plan。均未配置时，小贝改用 pexels/pixabay 素材模式（仍需注册获取对应的免费 Key）。火山 Seedance 使用独立的普通方舟 API 凭据 `VOLC_SEEDANCE_API_KEY`（非 Coding/Token Plan），与百炼 `AWK_API_KEY` 不可混用；原 `AWK_GEN_KEY` 需改为新名。需要调整配置时，可以让小贝调用内置 IT Engineer 协助。
 >
-> 百炼业务空间 Wan3.0 支持2–30秒或智能时长 `--duration -1`、480P/720P/1080P、参考音频与无声输出；Agent Plan 保留 HappyHorse 候选链。素材与组合限制见[Wan3.0 使用指南](https://help.aliyun.com/zh/model-studio/wan3-video-generation-guide)。
+> 两种百炼套餐均优先使用 HappyWan，支持2–45秒或智能时长 `--duration -1`、480P/720P/1080P、首帧/尾帧及多模态参考；兼容当前输入时可回退 Wan3.0（最长30秒）。HappyWan 输出24fps，Wan3.0 输出30fps，后期按素材统一。素材限制与提示词写法见[技能说明](skills/aigc-video-gen/SKILL.md)及[HappyWan 使用指南](https://docs.bailian.console.aliyun.com/zh/model-studio/happywan-guide)。
 
 > 声音场景用 `aigc-video-gen audio` 调用百炼业务空间 `qwen-audio-3.1-tts-next`，一次生成口播人声与背景音/环境音，也可单独生成音效、环境音；需 `WORKSPACE_ID` + `MODELSTUDIO_API_KEY`/`DASHSCOPE_API_KEY`，不使用 Token Plan。单纯人声旁白用 `awk-tts`，单纯 BGM 用 `bgm-library`。原 `music` 子命令及百炼/MiniMax 音乐生成已移除，详见[声音生成技能说明](skills/aigc-video-gen/SKILL.md)。
 
 > **🖼️ 图像生成模型配置**
 >
-> `awk-img-gen` 使用阿里云百炼：默认优先业务空间，再使用 Agent Plan，两种模式均默认调用 `qwen-image-3.0-pro`。Agent Plan 的模型候选链为 `qwen-image-3.0-pro` → `wan2.7-image-pro` → `wan2.7-image`。可通过 `awk-img-gen --platform dashscope --prompt "..."` 固定业务空间（需 `WORKSPACE_ID` + `MODELSTUDIO_API_KEY` 或 `DASHSCOPE_API_KEY`），或 `awk-img-gen --platform plan --prompt "..."` 固定 Agent Plan（需 `AWK_API_KEY`）。显式选择时缺少对应凭据就报错，不自动切换模式。
+> `awk-img-gen` 使用阿里云百炼：默认优先业务空间，再使用 Agent Plan，两种模式均默认调用 `qwen-image-3.0-pro`。业务空间候选链为 `qwen-image-3.0-pro` → `qwen-image-3.0` → `qwen-image-2.1-pro` → `qwen-image-2.1-turbo`；Agent Plan 候选链为 `qwen-image-3.0-pro` → `wan2.7-image-pro` → `wan2.7-image`。可通过 `awk-img-gen --platform dashscope --prompt "..."` 固定业务空间（需 `WORKSPACE_ID` + `MODELSTUDIO_API_KEY` 或 `DASHSCOPE_API_KEY`），或 `awk-img-gen --platform plan --prompt "..."` 固定 Agent Plan（需 `AWK_API_KEY`）。显式选择时缺少对应凭据就报错，不自动切换模式。
 
 > **🧠 进阶：记忆增强与 dream（可选）**
 >

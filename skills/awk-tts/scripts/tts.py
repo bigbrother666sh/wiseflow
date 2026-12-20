@@ -78,7 +78,7 @@ BAILIAN_AGENT_PLAN_BASE = "https://token-plan.cn-beijing.maas.aliyuncs.com/api/v
 BAILIAN_TTS_PATH = "/services/audio/tts/SpeechSynthesizer"
 # 业务空间默认 3.1 Plus；显式模型或音色禁止沿模型链改声音。
 BAILIAN_TTS_MODELS = ["qwen-audio-3.1-tts-plus", "qwen-audio-3.1-tts-flash", "qwen-audio-3.0-tts-plus", "qwen-audio-3.0-tts-flash"]
-BAILIAN_PLAN_TTS_MODELS = ["qwen-audio-3.0-tts-plus", "qwen-audio-3.0-tts-flash"]
+BAILIAN_PLAN_TTS_MODELS = ["qwen-audio-3.0-tts-plus"]
 BAILIAN_DEFAULT_VOICE = "longanhuan_v3.6"
 BAILIAN_31_DEFAULT_VOICE = "longanhuan_v3.1"
 BAILIAN_DEFAULT_SAMPLE_RATE = 24000
@@ -611,6 +611,11 @@ class BailianTtsHTTPError(BailianAPIError):
     """百炼 TTS HTTP 错误（携带状态码，供候选链 fallback 决策）。"""
 
 
+def validate_bailian_model(model: str, mode: str) -> None:
+    if mode == "agent-plan" and model not in BAILIAN_PLAN_TTS_MODELS:
+        raise ValueError("百炼 Agent Plan 仅支持 qwen-audio-3.0-tts-plus；不自动替换显式模型或绑定音色")
+
+
 def create_speech_bailian_with_fallback(
     base: str, api_key: str, args: argparse.Namespace, text: str, *, timeout: int,
     mode: str = "workspace",
@@ -621,6 +626,7 @@ def create_speech_bailian_with_fallback(
         raise ValueError("显式音色必须同时指定 --model，以保持模型/音色配对")
     models = [args.model] if getattr(args, "model", None) else list(candidates)
     for idx, model in enumerate(models):
+        validate_bailian_model(model, mode)
         payload = build_bailian_payload(args, text, model)
         try:
             audio, sentences = create_speech_bailian(
@@ -753,7 +759,7 @@ def main() -> None:
     parser.add_argument("--voice", default=None, help="音色 ID（火山系如 zh_female_shuangkuaisisi_uranus_bigtts；百炼系如 longanhuan_v3.6）")
     parser.add_argument(
         "--model", default=None,
-        help="百炼模型 ID（显式指定锁定模型；业务空间默认3.1 Plus，Plan默认3.0 Plus）",
+        help="百炼模型 ID（显式指定锁定模型；业务空间默认3.1 Plus，Plan仅支持3.0 Plus）",
     )
     parser.add_argument(
         "--format",

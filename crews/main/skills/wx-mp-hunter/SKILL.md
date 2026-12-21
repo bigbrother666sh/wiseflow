@@ -185,12 +185,12 @@ wx-mp-hunter posts-list --recent 50
 
 ### ⚠️ 使用前的环境检查
 
-`posts-list` 依赖本机运行的微信客户端容器（默认容器名 `mimicwx-linux`，可通过 `WX_BIZ_CONTAINER` 环境变量覆盖）。
+`posts-list` 依赖运行中的微信模块容器，与 `wx-group-hunter` 共用 [微信模块配置](../_shared/wechat-container.md)。默认自动发现；可用 `WECHAT_LINUX_CONTAINER_CONTAINER` 显式指定。多个符合条件的容器并存时停止并要求明确选择，不自行挑选。
 
 用户数据目录、密钥文件路径、biz 消息库相对路径、biz 库 key 名
 **全部自动探测/硬编码**，用户无需配置：
 
-- 容器名：`WX_BIZ_CONTAINER`（默认 `mimicwx-linux`）
+- 容器：优先使用 `WECHAT_LINUX_CONTAINER_CONTAINER`，否则按默认名称 `wechat-linux-container` 或固定端口与微信数据挂载发现
 - 用户数据目录：自动探测 `/home/wechat/Documents/xwechat_files/*/db_storage`，
   多账号取 `db_storage/message` mtime 最新的那个
 - 密钥文件：`/home/wechat/.xwechat/wechat_keys.json`（兜底 `/tmp/wechat_keys.json`）

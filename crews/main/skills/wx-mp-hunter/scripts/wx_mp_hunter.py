@@ -20,13 +20,8 @@
    失效时走 login + login-confirm 重登）。
 
 环境变量（仅 posts-list 用到）：
-    WX_BIZ_CONTAINER        微信客户端容器名（默认 ``mimicwx-linux``）
-    WX_BIZ_USER_DIR         容器内微信用户数据根目录
-    WX_BIZ_KEYS_FILE        容器内密钥文件路径
-    WX_BIZ_DB_REL           biz 消息库在用户数据根目录下的相对路径
-                            （默认 ``db_storage/message/biz_message_0.db``）
-    WX_BIZ_DB_KEY_NAME      密钥文件里 biz 库对应的 key 名
-                            （默认 ``message/biz_message_0.db``）
+    WECHAT_LINUX_CONTAINER_CONTAINER  显式指定微信模块容器；否则自动发现。
+    与 wx-group-hunter 共用 _shared/wechat_container.py 的配置与容器选择。
 
 退出码：
     0  成功
@@ -50,8 +45,12 @@ import tempfile
 import time
 from datetime import datetime
 from html.parser import HTMLParser
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_shared"))
+from wechat_container import WeChatContainerRuntime
 
 try:
     import httpx
@@ -72,17 +71,15 @@ CAMOUFOX_BIN = os.environ.get("CAMOUFOX_CLI", "camoufox-cli")
 HOMEPAGE_SESSION = "wx_mp_hunter_homepage"
 
 # ── biz 消息库扫库常量 ───────────────────────────────────────────────────────
-# 依赖本机微信客户端容器（MimicWX-Linux 镜像）。容器名可 override，
-# 其余路径全部硬编码/自动探测（复刻 MimicWX-Linux 的 find_db_dir 逻辑）。
-WX_BIZ_CONTAINER = os.environ.get("WX_BIZ_CONTAINER", "mimicwx-linux")
+# 容器选择与群聊技能共用；只在 posts-list 请求时发现容器。
 
-# 硬编码常量（由 MimicWX-Linux 镜像布局和微信客户端数据库约定决定，不让用户配置）
+# 硬编码常量（由微信模块镜像布局和微信客户端数据库约定决定，不让用户配置）
 WX_BIZ_KEYS_FILE = "/home/wechat/.xwechat/wechat_keys.json"
 WX_BIZ_KEYS_FILE_COMPAT = "/tmp/wechat_keys.json"
 WX_BIZ_DB_REL = "db_storage/message/biz_message_0.db"
 WX_BIZ_DB_KEY_NAME = "message/biz_message_0.db"
 
-# MimicWX-Linux 用户数据目录的搜索根（由 Dockerfile 里 `useradd -m wechat` 决定）
+# 微信模块用户数据目录的搜索根（由 Dockerfile 里 `useradd -m wechat` 决定）
 WX_BIZ_XWECHAT_ROOT = "/home/wechat/Documents/xwechat_files"
 # 旧路径兜底
 WX_BIZ_OLD_DATA_ROOT = "/home/wechat/.local/share/weixin/data"
@@ -126,13 +123,18 @@ def positive_int(value: str) -> int:
 
 # ── biz 消息库扫库 ───────────────────────────────────────────────────────────
 
+@lru_cache(maxsize=1)
+def _wechat_runtime() -> WeChatContainerRuntime:
+    return WeChatContainerRuntime()
+
+
 def _require_biz_container_env() -> str:
     """posts-list 才检查容器环境是否就位；普通 fetch 不检查。
 
     返回自动探测到的 user_dir（wxid 那层目录，即 db_storage 的父目录）。
     失败直接 err_exit 报清晰错误。
 
-    探测逻辑复刻 MimicWX-Linux 的 ``find_db_dir``：
+    探测逻辑复用微信模块的 ``find_db_dir``：
     - 主搜索根：``/home/wechat/Documents/xwechat_files/*``（遍历所有子目录，不限定 ``wxid_*``）
     - 旧路径兜底：``/home/wechat/.local/share/weixin/data/db_storage``
     - 多账号场景取 ``db_storage/message`` mtime 最新的那个（最近活跃账号）
@@ -140,13 +142,10 @@ def _require_biz_container_env() -> str:
     # 1. 校验容器可达
     try:
         _docker_exec(["true"], timeout=10.0)
-    except RuntimeError:
-        err_exit(
-            f"容器 {WX_BIZ_CONTAINER} 不可达：posts-list 依赖本机运行的微信客户端容器，"
-            f"请确认容器已启动（docker ps | grep {WX_BIZ_CONTAINER}）"
-        )
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
+        err_exit(f"微信模块容器不可达：{error}")
 
-    # 2. 自动探测 user_dir（复刻 MimicWX-Linux find_db_dir）
+    # 2. 自动探测 user_dir（沿用微信模块 find_db_dir）
     probe_script = (
         "import os, time\n"
         "candidates = []\n"
@@ -184,29 +183,27 @@ def _require_biz_container_env() -> str:
     except RuntimeError as e:
         err_exit(
             f"自动探测用户数据目录失败：{e}\n"
-            f"请确认容器 {WX_BIZ_CONTAINER} 内已登录微信账号、"
+            f"请确认微信模块容器内已登录微信账号、"
             f"且 {WX_BIZ_XWECHAT_ROOT} 下存在带 db_storage 的账号目录"
         )
 
 
 def _docker_exec(args: list[str], timeout: float = 30.0) -> bytes:
-    cmd = ["docker", "exec", WX_BIZ_CONTAINER] + args
+    cmd = ["docker", "exec", _wechat_runtime().container_name()] + args
     proc = subprocess.run(cmd, capture_output=True, timeout=timeout, check=False)
     if proc.returncode != 0:
         raise RuntimeError(
-            f"docker exec failed (rc={proc.returncode}): "
-            f"{proc.stderr.decode('utf-8', errors='replace')}"
+            f"微信模块容器命令执行失败 (rc={proc.returncode})，请检查容器状态"
         )
     return proc.stdout
 
 
 def _docker_cp(src: str, dst: str, timeout: float = 60.0) -> None:
-    cmd = ["docker", "cp", f"{WX_BIZ_CONTAINER}:{src}", dst]
+    cmd = ["docker", "cp", f"{_wechat_runtime().container_name()}:{src}", dst]
     proc = subprocess.run(cmd, capture_output=True, timeout=timeout, check=False)
     if proc.returncode != 0:
         raise RuntimeError(
-            f"docker cp failed (rc={proc.returncode}): "
-            f"{proc.stderr.decode('utf-8', errors='replace')}"
+            f"微信模块容器文件复制失败 (rc={proc.returncode})，请检查容器状态"
         )
 
 
@@ -216,7 +213,7 @@ def _read_biz_db_key() -> str:
     主路径 ``/home/wechat/.xwechat/wechat_keys.json``，失败再试
     ``/tmp/wechat_keys.json``。从 JSON 里取 ``message/biz_message_0.db``
     对应的密钥；若 key 不存在，fallback 扫所有 key 找 basename 匹配
-    ``biz_message_0.db`` 的（复刻 MimicWX lookup_db_key 的 fallback 逻辑）。
+    ``biz_message_0.db`` 的（复刻 微信模块 lookup_db_key 的 fallback 逻辑）。
     """
     for keys_path in (WX_BIZ_KEYS_FILE, WX_BIZ_KEYS_FILE_COMPAT):
         try:
@@ -233,7 +230,7 @@ def _read_biz_db_key() -> str:
         except RuntimeError:
             continue
     raise RuntimeError(
-        f"无法从容器 {WX_BIZ_CONTAINER} 读取 biz 消息库密钥："
+        f"无法从微信模块容器读取 biz 消息库密钥："
         f"主路径 {WX_BIZ_KEYS_FILE} 和兜底路径 {WX_BIZ_KEYS_FILE_COMPAT} 都失败。"
         f"请确认容器内微信已登录、extract_key.py 已产出密钥文件。"
     )
@@ -369,7 +366,7 @@ def _scan_biz_messages(
     results: list[dict[str, Any]] = []
     url_indexes: dict[str, int] = {}
 
-    # 自动探测 user_dir（校验容器可达 + 复刻 MimicWX find_db_dir）
+    # 自动探测 user_dir（校验容器可达 + 沿用微信模块 find_db_dir）
     user_dir = _require_biz_container_env()
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="bizscan_"))

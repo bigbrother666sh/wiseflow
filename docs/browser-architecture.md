@@ -230,6 +230,8 @@ API/实现证据：[公开 ARIA snapshot](https://playwright.dev/docs/api/class-
 
 ## 8. OSBI 恢复范围、状态与验收
 
+> 本节保留早期恢复方案供历史参考。当前 `expert-osbi` 仅提供 [OSBI Client 安装与接入说明](../crews/main/skills/expert-osbi/SKILL.md)，采集、调度、存储与查询使用客户端的 osbi-manage / osbi-query；不按下述方案恢复小贝内置的 OSBI 流水线。
+
 旧参考仓 WiseFlow 4 的 `core/wis`、`general_process`、Recorder 展示了候选链接编号、关注点/schema、分块、缓存、探索和记录路径；不能把旧接口 `infos + link_block` 当成完整干净正文契约，也不能把未接主流程的规则提取说成既有完整能力。参考基线：`wiseflow4-pro` SHA `5306339c7964bb96e214d3b7bac2eb2d6aff25d6`。后续先做逐项能力台账。
 
 | 能力 | 归属 / 处理 |

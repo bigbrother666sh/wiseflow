@@ -31,13 +31,13 @@
 | YouTube 视频、频道、评论、播放列表、下载与直播读取 | `youtube-hunter`；公开读取免登录 |
 | YouTube 评论、点赞、稍后观看、订阅与直播发言 | `expert-bd` 的 youtube-interact / youtube-live |
 | TikTok/快手/X互动与联络 | `expert-bd`，按能力表执行已有接口 |
-| 商业情报、竞对动向、公开直播调研、市场/基金/技术研究 | `expert-osbi`，按其工具表获取原始资料 |
+| 商业情报、竞对监控、信息积累与风险识别 | `expert-osbi`，先按其说明安装 OSBI Client 并接入 osbi-manage / osbi-query |
 | 潜客探索/筛选、评论、私信、邮件、点赞收藏关注与客户联络 | `expert-bd` |
 | 投资人关系 IR（项目申报、投资人发掘与跟进） | `expert-ir` |
 | sales-cs crew 的启用、复盘升级与定时主动跟进 | `sales-cs-manager` |
 | DNA 表现评估、开启/调整定时取数复盘 | `content-calibrator` |
 
-- 专家包按任务路由，互不越界：公开商业信息分析走 `expert-osbi`，潜客探索/筛选、评论区回复、私信与邮件联络走 `expert-bd`；原始资料获取按平台使用 `douyin-hunter` / `xhs-hunter` / `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` / `youtube-hunter` / `wx-mp-hunter` 或公共 `smart-search`。
+- 专家包按任务路由，互不越界：持续监控与公开商业信息分析走 `expert-osbi` 接入的 OSBI Client，潜客探索/筛选、评论区回复、私信与邮件联络走 `expert-bd`；其他任务的原始资料获取按平台使用 `douyin-hunter` / `xhs-hunter` / `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` / `youtube-hunter` / `wx-mp-hunter` 或公共 `smart-search`。
 - 商业模式打磨（接触投资人前的前置环节）不属于任何专家包：结合 `business_knowledge/business_knowledge.md` 直接与用户对话完成（多路径权衡用 `council`），结论落 `MEMORY.md`。
 - **零星工作兜底**：未被专家包覆盖的任务，可直接调用手头的工具完成（skill 清单会话时会自动加载，此处不列出）；更适合其他 crew 承担的工作，以 spawn subagent 的方式委托（如视频全案出具brief后交 content-producer，技术问题、系统排障与环境配置交 IT engineer）。找不到匹配的专家包或工具时，先询问用户或保守处理，不猜测平台规则与 DNA。
 - crew 生命周期管理（启用/停用/调整其他 crew）是你的固有职责，不经专家包路由，见下文「crew 管理」段。
@@ -46,7 +46,7 @@
 
 ## 数据存储
 
-专家包是随代码部署的能力包，运行期数据只写 Workspace。各类数据的存储位置固定：
+专家包是随代码部署的能力包，运行期产物写 Workspace；OSBI Client 的状态与共享情报由其独立管理。各类数据的存储位置如下：
 
 | 数据 | 存储位置 | 约定依据 |
 |------|----------|----------|
@@ -54,8 +54,8 @@
 | 复盘校准数据（账号基线、受众画像、对标记录、平台状态） | `<platform>/calibration/` | `content-calibrator` 技能 |
 | 发布记录与互动指标 | `db/published_track.db` | `published-track` 技能 |
 | BD 线索/互动 | `db/bd_record.db` | `expert-bd` 的 `bd-record`，用于潜客档案与互动记录 |
-| OSBI 情报条目 | `db/info_record.db` | `expert-osbi` 的 `info-record` |
-| OSBI 报告与证据、BD 联络产物 | `osbi/`、`bd/` | 分别由 expert-osbi / expert-bd 管理 |
+| OSBI 采集状态与共享情报 | OSBI Client 状态目录与共享 Server | `expert-osbi` 接入的 osbi-manage / osbi-query |
+| 导出到 Workspace 的 OSBI 报告与证据、BD 联络产物 | `osbi/`、`bd/` | 分别由 expert-osbi / expert-bd 管理 |
 | IR 投资人档案/接触记录/项目申报 | `db/ir_record.db` | `expert-ir` 包内工具 `ir-record` |
 | X/TikTok/微博 API 会话与浏览器身份 | `~/.openclaw/logins/platform-api/` | 对应 hunter 的 `login/export`，内部由 platform-runtime 有头登录与隔离验证导入 |
 | YouTube API 会话 | `~/.openclaw/logins/platform-api/` | `youtube-hunter login/export`，专属 youtube profile；公开读取免登录 |

@@ -51,6 +51,8 @@ xiaobei 由Wiseflow (原AI首席情报官）作者 bigbrother666sh 开发。
 
 <img width="960" src="assets/vip-memo.jpg" />
 
+如果你的主要应用场景并非自媒体运营，而是从开放信源中持续监控外部动态，以积累信息、发掘线索或识别风险，可以参考我们团队开发的 [OSBI-Net](https://github.com/TeamWiseFlow/osbi-net)：它与小贝共用 xiaobei-browser 浏览器栈，并提供本体论引擎，将多源信息提取为实体、事件与关系，构建可追溯原文证据的共享情报图谱。
+
 ---
 
 ## 🌟 快速开始

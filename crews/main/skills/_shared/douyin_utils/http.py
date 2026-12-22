@@ -611,7 +611,7 @@ def request(
             state.save()
         raise DouyinRequestError(
             "PLATFORM_LOGIN_REJECTED"
-            if str(status) == "8"
+            if str(status) == "8" or (profile == "creator" and str(status) == "2483")
             else "PLATFORM_STATUS_" + str(status),
             status=response.status_code, response_info=response_info(response),
             request_info=request_info, diagnostic_file=diagnostic,

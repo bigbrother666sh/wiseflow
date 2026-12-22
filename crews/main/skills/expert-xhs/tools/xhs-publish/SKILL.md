@@ -51,7 +51,7 @@ xhs-publish --mode video --title "标题" --body @/绝对路径/body.txt --video
 
 回执中的 `attempt_id` 关联本次调用，`stage`、`submission_attempted`、`media_uploaded` 用于交接，不用“发生异常”推断是否发布。`TITLE_INVALID` 等本地参数错误尚未上传或提交，按既有认可范围修正即可；只有内容、账号或可见性超出原授权时才补充确认。
 
-发布 Workflow 负责判断内容是否需要 AI 声明，并在调用发布命令时传入 `--ai-declaration`。
+发布 Workflow 负责判断内容是否需要 AI 声明，并在调用发布命令时传入 `--ai-declaration`。明确属于本人原创且需要平台原创标记时，加 `--original`；不要默认所有素材原创。原创声明和 AI 声明独立，可同时指定。缺少创作者身份时工具在上传前停止，按创作者端登录说明处理。
 
 视频转码与笔记提交分别判断：`readiness.state:ready` 表示查询返回就绪证据；Creator 会话缺少 www 查询认证时允许服务端异步转码提交，但返回 `readiness_unknown/auth_unavailable`。网络、服务错误、空数据和持续 pending 不按 ready 处理，提交前停止并返回 `VIDEO_READINESS_UNCONFIRMED`、`submission_attempted:false`。`accepted:true` 与作品 ID 只证明平台接受，`public`/`playable:null` 仍需核实；不要因可播放未知自动重发。
 

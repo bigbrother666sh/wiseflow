@@ -41,6 +41,7 @@ def publish(args, body: str, topics: list[dict]) -> dict:
         "type": 1 if args.private else 0,
         "topics": [topic["name"] for topic in topics],
         "ai_declaration": args.ai_declaration,
+        "original_declaration": args.original,
     }
     if args.mode == "image":
         note_info["images"] = args.images
@@ -173,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--private", action="store_true")
     parser.add_argument("--ai-declaration", action="store_true",
                         help="声明笔记含 AI 合成内容")
+    parser.add_argument("--original", action="store_true", help="声明原创内容")
     args = parser.parse_args(argv)
     try:
         body = read_publish_text(args.body)

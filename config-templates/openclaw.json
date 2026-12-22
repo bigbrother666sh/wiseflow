@@ -27,8 +27,8 @@
         "api": "anthropic-messages",
         "models": [
           {
-            "id": "deepseek-v4.1-flash-1017",
-            "name": "deepseek-v4.1-flash-1017",
+            "id": "deepseek-v4.1-flash",
+            "name": "deepseek-v4.1-flash",
             "reasoning": false,
             "input": [
               "text",
@@ -73,7 +73,7 @@
   "agents": {
     "defaults": {
       "model": {
-        "primary": "bailian/deepseek-v4.1-flash-1017",
+        "primary": "bailian/deepseek-v4.1-flash",
         "fallbacks": [
           "bailian/qwen3.8-flash"
         ]
@@ -81,11 +81,11 @@
       "imageModel": {
         "primary": "bailian/qwen3.8-flash",
         "fallbacks": [
-          "bailian/deepseek-v4.1-flash-1017"
+          "bailian/deepseek-v4.1-flash"
         ]
       },
       "models": {
-        "bailian/deepseek-v4.1-flash-1017": {},
+        "bailian/deepseek-v4.1-flash": {},
         "bailian/qwen3.8-flash": {}
       },
       "compaction": {
@@ -103,7 +103,7 @@
       },
       "modelPolicy": {
         "allow": [
-          "bailian/deepseek-v4.1-flash-1017",
+          "bailian/deepseek-v4.1-flash",
           "bailian/qwen3.8-flash"
         ]
       },

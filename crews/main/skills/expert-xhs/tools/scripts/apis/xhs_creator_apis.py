@@ -597,6 +597,13 @@ class XHS_Creator_Apis:
         privacy_type = noteInfo.get('type', 1)
         media_type = noteInfo.get('media_type', 'image')
         readiness = None
+        creator_id = ''
+        if noteInfo.get('original_declaration'):
+            creator_id = self.auth.cookie_map.get('x-user-id-creator.xiaohongshu.com', '')
+            if postTime is not None:
+                raise NoteSubmissionError('ORIGINAL_SCHEDULE_UNSUPPORTED', '原创声明不支持定时发布', progress)
+            if not creator_id:
+                raise NoteSubmissionError('CREATOR_ID_REQUIRED', '原创声明缺少创作者身份，请重新登录创作者端', progress)
 
         # Resolve every topic before expensive uploads. Never silently drop a
         # user's tag, and never classify a topic miss as a possible note POST.
@@ -719,6 +726,15 @@ class XHS_Creator_Apis:
         # post_loc 键；发空对象 {} 会被服务端以 参数错误(result=-9059) 打回。
         if not post_loc:
             data['common'].pop('post_loc', None)
+
+        if noteInfo.get('original_declaration'):
+            binds = json.loads(data['common']['business_binds'])
+            relations = binds.setdefault('optionRelationList', [])
+            relations.append({'type': 'ORIGINAL_STATEMENT', 'relationList': [
+                {'bizType': 'ORIGINAL_STATEMENT', 'bizId': creator_id, 'extraInfo': '{}'}]})
+            binds['coProduceBind'] = {'enable': True}
+            binds['noteCopyBind'] = {'copyable': True}
+            data['common']['business_binds'] = json.dumps(binds, ensure_ascii=False, separators=(',', ':'))
 
         # Creator publish UI stores the selected declaration inside the JSON
         # string business_binds. "笔记含AI合成内容" is userDeclarationBind.origin=2.

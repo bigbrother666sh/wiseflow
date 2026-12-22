@@ -1,6 +1,6 @@
 ---
 name: douyin-hunter
-description: 抖音内容搜索与采集。读取作品、用户、评论与回复、搜索、收藏、关注关系、推荐流和通知，并下载视频或图文素材。
+description: 抖音内容搜索与采集。读取作品、用户、评论、关注关系、推荐流、热榜、直播推荐/分区和通知，并下载视频或图文素材。
 metadata:
   openclaw:
     emoji: 🔎
@@ -48,6 +48,10 @@ douyin-hunter collect user_posts --params '{"sec_user_id":"完整sec_uid"}' --co
 ## 公开直播读取
 
 房间、商品、PK/榜单、最近消息、流地址和有界事件监听使用 `douyin-hunter live`；先读 [直播读取说明](references/live.md)。商业调研与分析交 `expert-osbi`，弹幕和点赞仍由 `expert-bd` 的 douyin-live 执行，hunter 不暴露直播写操作。
+
+## 热榜
+
+使用 `douyin-hunter hot` 获取当前热搜词与热度，输出不含置顶词和实时上升热点。热度按本次平台响应解释，不作为历史趋势或跨平台统一热度。缺字段、风控或网络失败时停止，不将空响应解释为没有热点。
 
 ## 搜索筛选与会话恢复
 

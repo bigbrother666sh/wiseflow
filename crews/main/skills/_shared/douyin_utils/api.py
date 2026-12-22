@@ -225,10 +225,10 @@ def call(name, params=None, *, body=None, confirm=False, expected_uid=None, _uif
     values = {**e["defaults"], **(params or {})}
     if name == "search_users":
         values = user_filters(values)
-    if name == "followers" and str(values.get("max_time", "0")) == "0":
+    if name in {"followers", "following"} and str(values.get("max_time", "0")) in {"0", ""}:
         values.update(max_time=str(int(time.time())), source_type="1")
     if name == "following":
-        values["source_type"] = "2" if str(values.get("max_time", "0")) == "0" else "1"
+        values["source_type"] = "1"
     if any(
         not isinstance(k, str) or not isinstance(v, (str, int, float, bool))
         for k, v in values.items()
@@ -289,6 +289,8 @@ def call(name, params=None, *, body=None, confirm=False, expected_uid=None, _uif
     if name == "replies":
         for key in ("uifid", "verifyFp", "fp"):
             query.pop(key, None)
+    if name == "live_partition":
+        query.pop("enter_from", None)
     if name == "comment":
         query.update(
             app_name="aweme", enter_from="video_detail", previous_page="video_detail"

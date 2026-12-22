@@ -32,6 +32,8 @@ youtube-hunter methods
 
 fetch 保存 `note.json`，返回真实 `video_paths`、`audio_paths`、`media_paths`。下载的视频轨没有声音，音频轨是独立文件；交给 `viral-chaser` 时同时传本次 `video_paths[0]` 和 `audio_paths[0]`，不猜文件名、不把静音视频当成无口播。媒体采用分段下载，年龄限制、会员专享及人机验证可能失败，停止本次采样，不自动换浏览器或出口。直播 listen 轮询服务端消息，不含开始监听前的历史；需要近期消息用 live history。Super Chat 等事件只作为读取样本。
 
+失败后重试同一作品、账号和输出目录，可复用已校验且能确认属于同一媒体的分段。媒体版本或格式变化、缺少稳定身份时重新下载。只在音频和视频两轨均验证完成后交付成品目录；后续分析始终使用返回路径，不拼接或猜测文件名。同一作品重复并发下载返回忙碌，等待原任务结束后再处理。
+
 ## 登录与出口
 
 登录必须由本技能打开 Camoufox 专属持久 session/profile `youtube`。先执行 `youtube-hunter login --account <alias>`；只有返回窗口 ready、有头、持久身份已确认，才告知用户窗口已打开。等用户在该窗口手动完成 Google/YouTube 登录后，执行 `youtube-hunter export --account <alias>`（别名 login-confirm），再 `youtube-hunter check --account <alias>`。窗口检查用 login-status，不从 profile 数据库或其他浏览器拼 Cookie。

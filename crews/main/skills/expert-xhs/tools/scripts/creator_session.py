@@ -177,15 +177,16 @@ def creator_api() -> Iterator:
         os.close(lock_fd)
 
 
-def login_local(*, commit_guard=nullcontext, show_in_terminal=True) -> None:
+def login_local(*, commit_guard=nullcontext, show_in_terminal=True, qr_image_path=None) -> None:
     auth_class, api_class = _imports()
-    qr_image = Path(os.environ.get(
+    qr_image = Path(qr_image_path or os.environ.get(
         "XHS_CREATOR_QR_IMAGE",
         "/tmp/qr-xhs.png",
     )).expanduser()
-    os.environ["XHS_CREATOR_QR_IMAGE"] = str(qr_image)
     try:
-        auth = auth_class.from_qrcode_login(show_in_terminal=show_in_terminal)
+        auth = auth_class.from_qrcode_login(
+            show_in_terminal=show_in_terminal, qr_image_path=str(qr_image),
+        )
         try:
             success, message, data = api_class(auth).get_user_info()
             if not success:

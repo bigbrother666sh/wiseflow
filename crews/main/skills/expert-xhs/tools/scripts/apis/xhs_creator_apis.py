@@ -920,7 +920,7 @@ class XHS_Creator_Apis:
     #         notes += res_json['data']['note_infos']
     #     return True, '成功', notes
 
-    def get_posted_notes_page(self, page=0, tab=0, proxies=None):
+    def get_posted_notes_page(self, page=0, tab=0, proxies=None, *, timeout=REQUEST_TIMEOUT):
         """获取 Creator 笔记管理页的一页已发布作品。
 
         当前页面首请求固定传 ``page=0``；响应 ``data.page`` 是下一页游标，
@@ -957,7 +957,7 @@ class XHS_Creator_Apis:
                 self.base_url + splice_api,
                 headers=wire_headers,
                 proxies=self._proxies(proxies),
-                timeout=REQUEST_TIMEOUT,
+                timeout=timeout,
             )
             res_json = response.json()
             success = bool(res_json.get('success'))

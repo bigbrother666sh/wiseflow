@@ -422,6 +422,7 @@ class XHSCreatorAuth(XHSAuth):
         cls,
         *,
         show_in_terminal: bool = True,
+        qr_image_path: Optional[str] = None,
         proxies: Optional[dict] = None,
         http_client: Optional[CreatorHttpClient] = None,
     ) -> 'XHSCreatorAuth':
@@ -435,7 +436,7 @@ class XHSCreatorAuth(XHSAuth):
             proxies=proxies,
             http_client=http_client,
         )
-        cookies = login.qrcode_login(show_in_terminal=show_in_terminal)
+        cookies = login.qrcode_login(show_in_terminal=show_in_terminal, qr_image_path=qr_image_path)
         if not cookies:
             login.close()
             raise RuntimeError('Creator QR login did not return an authenticated Cookie')

@@ -110,7 +110,7 @@ Agent 生成 scaffold 后必须回读原文，补齐 17 维单篇结论、原文
 wechat-style-profiler build --dna-id {dna-id}
 ```
 
-Agent 聚合时必须读取全部 report，结合权重、focus、高频共性、高权重偏好、孤例和例外，修订：
+Agent 聚合时必须读取全部 report，按[内容证据与分维度聚合](../../content-calibrator/references/content-evidence-clustering.md)核对原稿、逐条标注与分布；主类别计数加未知数应等于总样本数，频次与效果分开判断。再结合权重、focus、高频共性、高权重偏好、孤例和例外，修订：
 
 ```text
 wx_mp/dna/{dna-id}/{dna-id}.dna.md

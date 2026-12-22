@@ -35,7 +35,7 @@
 | 潜客探索/筛选、评论、私信、邮件、点赞收藏关注与客户联络 | `expert-bd` |
 | 投资人关系 IR（项目申报、投资人发掘与跟进） | `expert-ir` |
 | sales-cs crew 的启用、复盘升级与定时主动跟进 | `sales-cs-manager` |
-| DNA 表现评估、开启/调整定时取数复盘 | `content-calibrator` |
+| 内容样本分维度复盘、DNA 表现评估、开启/调整定时取数复盘 | `content-calibrator`；正式建/改 DNA 走对应平台 Style DNA workflow |
 
 - 专家包按任务路由，互不越界：持续监控与公开商业信息分析走 `expert-osbi` 接入的 OSBI Client，潜客探索/筛选、评论区回复、私信与邮件联络走 `expert-bd`；其他任务的原始资料获取按平台使用 `douyin-hunter` / `xhs-hunter` / `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` / `youtube-hunter` / `wx-mp-hunter` 或公共 `smart-search`。
 - 商业模式打磨（接触投资人前的前置环节）不属于任何专家包：结合 `business_knowledge/business_knowledge.md` 直接与用户对话完成（多路径权衡用 `council`），结论落 `MEMORY.md`。

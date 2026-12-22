@@ -30,14 +30,11 @@ import { createAwadaSequentialQueue } from "./sequential-queue.js";
 import { createAwadaReplyCoalescer } from "./reply-coalescer.js";
 import { recordAwadaReplyCoalesced } from "./reply-coalescing.js";
 import { awadaVoiceMessageId, transcribeAwadaVoice } from "./transcription.js";
+import { resolveAwadaInboundContent } from "./inbound-content.js";
 
 export type AwadaIngressLifecycle = Omit<ChannelIngressMonitorLifecycle, "admission">;
 export function extractAwadaText(event: InboundEvent): string {
-  return event.payload
-    .filter((item) => item.type === "text")
-    .map((item) => (item.type === "text" ? item.text : ""))
-    .join("\n")
-    .trim();
+  return resolveAwadaInboundContent(event).text;
 }
 
 type ReplyTicket = ReturnType<ReturnType<typeof createAwadaReplyCoalescer>["track"]>;
@@ -60,7 +57,8 @@ export async function dispatchAwadaMessage(params: {
   const account = resolveAwadaAccount({ cfg, accountId });
   if (!account.enabled || !account.configured || !account.relayBaseUrl || !account.awadaKey) return;
   const core = getAwadaRuntime();
-  const rawText = extractAwadaText(event);
+  const inboundContent = resolveAwadaInboundContent(event);
+  const rawText = inboundContent.text;
   const isGroup = isAwadaGroup(event);
   const sender = event.meta.sender_name ?? event.meta.user_id_external;
   const { requireMention } = resolveAwadaGroupPolicy(cfg, account);
@@ -135,17 +133,23 @@ export async function dispatchAwadaMessage(params: {
     }
   }
   const commandText = rawText || transcript || "";
-  let content = [rawText, transcript !== rawText ? transcript : undefined, ...failures]
+  let content = [
+    rawText,
+    transcript !== rawText ? transcript : undefined,
+    ...inboundContent.notices,
+    ...failures,
+  ]
     .filter(Boolean)
     .join("\n\n");
   const providerItems = event.payload.filter((item) => item.type === "provider");
   if (providerItems.length || failures.length) {
     await recordAwadaSystemEvent(accountId, event, account.lane);
   }
-  if (providerItems.length) {
+  if (inboundContent.unresolved) {
     content = [
       content,
       "[Awada message contains structured content; inspect it with awada_api events]",
+      `[Use action="events", eventId=${JSON.stringify(event.event_id)}, eventType="MESSAGE_NEW" for this message on the current account. Use available customer text without mentioning internal fields. If content is unavailable, ask for text or another attachment; do not guess the content or repeat completed actions.]`,
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -422,7 +426,9 @@ export function createAwadaMessageHandler(params: {
         !isAwadaLocalCommand(text) &&
         !core.channel.commands.isControlCommandMessage(text, cfg) &&
         (text ||
-          event.payload.some((item) => ["image", "audio", "video", "file"].includes(item.type)))
+          event.payload.some((item) =>
+            ["image", "audio", "video", "file", "provider"].includes(item.type),
+          ))
       ) {
         const ingress = await resolveAwadaIngress({
           cfg,

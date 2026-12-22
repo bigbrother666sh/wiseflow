@@ -86,20 +86,11 @@ camoufox 有头模式跑在容器内 Xvfb 虚拟显示里。用户浏览器打�
 **端口默认只绑 Docker host 的 `127.0.0.1`**。远程访问应走 SSH 隧道或显式配置代理，
 不要直接把 6080 暴露到公网。
 
-## 微信容器配合（wx-mp-hunter posts-list）
+## 公众号链接读取
 
-`wx-mp-hunter` skill 的 `posts-list` 子命令依赖一个运行中的微信客户端容器，
-通过 `docker exec` 进微信容器读 SQLCipher 加密的消息库。
-
-**微信客户端容器不在本公开仓暴露**（知识产权风险），由有权限的用户自行另起
-compose override 引入。`docker-compose.yml` 已为这种场景预留接入点：
-
-- `xiaobei` 容器挂载宿主 `/var/run/docker.sock`（只读），用于 `docker exec` 进微信容器
-- 环境变量 `WX_BIZ_CONTAINER` / `WX_BIZ_USER_DIR` / `WX_BIZ_KEYS_FILE` 指向微信容器
-  （默认值与微信容器约定，用户自行 override）
-
-如果只用到 `wx-mp-hunter` 的 `fetch` / `homepage` 子命令（不依赖微信容器），
-则无需引入微信容器，`xiaobei` 容器可独立运行。
+`wx-mp-hunter` 只接受用户提供的文章、主页、专题页或合集链接。
+`fetch` 通过 HTTP 读取文章，`homepage` 通过 Camoufox 临时会话提取目录链接。
+仅有公众号名称时请用户补充链接，无需接入微信客户端或挂载宿主 Docker socket。
 
 ## 安全边界
 
@@ -108,5 +99,3 @@ compose override 引入。`docker-compose.yml` 已为这种场景预留接入点
 - Gateway 和 noVNC 在 Compose 中只映射到 `127.0.0.1`。**不要直接把 6080 暴露到公网**。
 - 当前 Camoufox sandbox 需要 `SYS_ADMIN` capability；只运行受信任的官方镜像，并保持
   Docker daemon 权限最小化。
-- `/var/run/docker.sock` 只读挂载——xiaobei 容器能 `docker exec` 进微信容器读消息库，
-  但无法修改宿主 docker 状态。若需更强隔离，可改用 docker-socket-proxy。

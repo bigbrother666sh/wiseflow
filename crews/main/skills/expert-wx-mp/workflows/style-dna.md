@@ -64,8 +64,8 @@ wx_mp/dna/{dna-id}/
 | 来源 | 处理 |
 | --- | --- |
 | `mp.weixin.qq.com` 文章链接 | 调 `wx-mp-hunter fetch <url> --download-cover` 获取正文和封面图；封面下载失败时请用户手动提供 |
-| 公众号名称 | 调 `wx-mp-hunter posts-list` 获取可访问列表，再逐篇 `fetch --download-cover`；抓不到时请用户提供链接 |
-| 专题页 / 合集页 | 调 `wx-mp-hunter homepage` 获取链接后逐篇 `fetch --download-cover` |
+| 仅有公众号名称 | 请用户补充文章、主页或合集链接，不按账号名搜索或取发布列表 |
+| 用户提供的主页 / 专题页 / 合集链接 | 调 `wx-mp-hunter homepage <url>` 获取目录内文章链接，再按需读取文章与封面 |
 | 本地 `.md` / `.txt` | 直接作为 profiler 输入 |
 | `.docx` / 粘贴文本 | Agent 先提取或保存为 `.md` / `.txt`，再进入 profiler |
 

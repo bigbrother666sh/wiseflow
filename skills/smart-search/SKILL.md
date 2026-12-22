@@ -26,7 +26,7 @@ metadata:
 | X/Twitter | `x-hunter` | login/export 使用固定 Camoufox session/profile `twitter`，不是 x |
 | 微博 | `weibo-hunter` | login/export 使用固定 Camoufox session/profile `weibo` |
 | YouTube | `youtube-hunter` | 公开读取免登录；账号操作 login/export 使用专属 `youtube` profile |
-| 微信公众号 | `wx-mp-hunter` | fetch 为文章读取，posts-list 依赖微信客户端，homepage 自管临时会话；不代表支持全网关键词搜索 |
+| 微信公众号 | `wx-mp-hunter` | 仅接受用户提供的文章、主页或合集链接；fetch 读取文章，homepage 自管临时会话；不按公众号名搜索 |
 
 - 当前 crew 可用且任务命中接口能力时，先读该技能 SKILL.md，再按其命令执行。不要给 API 命令拼入 `--session` / `--persistent`，也不要自行导出 Cookie。
 - 已配置技能报登录失效、限频或风控时按它的错误规则处理，不自动换浏览器路径重试。

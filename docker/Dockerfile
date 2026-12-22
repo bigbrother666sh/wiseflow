@@ -42,7 +42,6 @@ RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debia
 
 # 基础工具 + 显示栈（camoufox 有头模式跑 Xvfb，用户经 noVNC 操作浏览器过验证）
 # + 浏览器运行时依赖（gtk/dbus/nss/atspi/cups，camoufox Firefox 需要）
-# + 微信容器配合：docker CLI 让 xiaobei 容器能 docker exec 进微信容器读消息库
 # 合并成一次 apt-get 减层数
 RUN apt-get update && apt-get install -y --no-install-recommends \
         bash ca-certificates curl git openssl openssh-client \
@@ -55,8 +54,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libgbm1 libpango-1.0-0 libcairo2 libatspi2.0-0 \
         libxcomposite1 libxdamage1 libxrandr2 libxshmfence1 libpangocairo-1.0-0 \
         fontconfig fonts-liberation fonts-noto-cjk fonts-wqy-microhei \
-        # 微信容器配合（wx-mp-hunter posts-list 用 docker exec 读消息库）
-        docker.io \
         # 视频处理（video-edit / talking-head-cut / aigc-video-gen / video-review /
         # viral-chaser / content-producer 等技能依赖；ffmpeg 包含 ffprobe）
         ffmpeg \
@@ -152,7 +149,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libgbm1 libpango-1.0-0 libcairo2 libatspi2.0-0 \
         libxcomposite1 libxdamage1 libxrandr2 libxshmfence1 libpangocairo-1.0-0 \
         fontconfig fonts-liberation fonts-noto-cjk fonts-wqy-microhei \
-        docker.io \
         ffmpeg \
         sqlite3 \
         procps net-tools \

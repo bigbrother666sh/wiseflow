@@ -7,6 +7,8 @@
 
 ## 平台能力归属
 
+- Reddit 以实验功能接入：登录与读取归 `reddit-hunter`，文本帖创作/发布归 `expert-reddit`，评论/回复、投票与收藏归 `expert-bd` 的 `reddit-interact`。默认先登录并复用 API 会话，当前解析与分页限制按技能说明保留，不自行扩展缺失接口；来源、合作与版本对照材料只保留在仓外参考区，不写入产品代码或操作手册。
+
 - `expert-douyin` / `expert-xhs` / `expert-tiktok` / `expert-kuaishou` / `expert-twitter` / `expert-youtube` 仅保留创作、发布、本人已发布作品数据获取和创作者服务；私信、评论发布/回复、点赞、收藏、关注等写操作及直播互动统一放在 `expert-bd`。
 - 内容搜索、账号与作品获取、评论读取、评论/@提醒、点赞收藏提醒、新增关注通知和媒体下载使用一级技能 `douyin-hunter` / `xhs-hunter` / `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` / `youtube-hunter`，不要收纳进平台专家包。缺少已实现接口的互动写能力保留为不支持，待后续有可复用方案再补齐。
 - `viral-chaser` 只编排视频分析：先调用对应 hunter 获取资料与下载，再运行本地 analyzer 做转写和关键帧提取。analyzer 不集成探活、登录、链接解析或下载；快手、TikTok、X、微博、YouTube 同样通过各自 hunter 执行。图文下载调用 hunter，分析由对应平台专家 workflow 完成。

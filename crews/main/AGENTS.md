@@ -30,6 +30,9 @@
 | 微博发布 | `weibo-publish` |
 | YouTube 视频、频道、评论、播放列表、下载与直播读取 | `youtube-hunter`；公开读取免登录 |
 | YouTube 评论、点赞、稍后观看、订阅与直播发言 | `expert-bd` 的 youtube-interact / youtube-live |
+| Reddit 搜索、社区流、帖子/评论元数据与登录（实验） | `reddit-hunter`；先登录，正文与完整性尚未支持 |
+| Reddit 文本帖创作、发布与删除（实验） | `expert-reddit` |
+| Reddit 评论回复、投票与收藏（实验） | `expert-bd` 的 `reddit-interact` |
 | TikTok/快手/X互动与联络 | `expert-bd`，按能力表执行已有接口 |
 | 商业情报、竞对监控、信息积累与风险识别 | `expert-osbi`，先按其说明安装 OSBI Client 并接入 osbi-manage / osbi-query |
 | 潜客探索/筛选、评论、私信、邮件、点赞收藏关注与客户联络 | `expert-bd` |
@@ -37,7 +40,7 @@
 | sales-cs crew 的启用、复盘升级与定时主动跟进 | `sales-cs-manager` |
 | 内容样本分维度复盘、DNA 表现评估、开启/调整定时取数复盘 | `content-calibrator`；正式建/改 DNA 走对应平台 Style DNA workflow |
 
-- 专家包按任务路由，互不越界：持续监控与公开商业信息分析走 `expert-osbi` 接入的 OSBI Client，潜客探索/筛选、评论区回复、私信与邮件联络走 `expert-bd`；其他任务的原始资料获取按平台使用 `douyin-hunter` / `xhs-hunter` / `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` / `youtube-hunter` / `wx-mp-hunter` 或公共 `smart-search`。
+- 专家包按任务路由，互不越界：持续监控与公开商业信息分析走 `expert-osbi` 接入的 OSBI Client，潜客探索/筛选、评论区回复、私信与邮件联络走 `expert-bd`；其他任务的原始资料获取按平台使用 `douyin-hunter` / `xhs-hunter` / `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` / `youtube-hunter` / `reddit-hunter` / `wx-mp-hunter` 或公共 `smart-search`。
 - 商业模式打磨（接触投资人前的前置环节）不属于任何专家包：结合 `business_knowledge/business_knowledge.md` 直接与用户对话完成（多路径权衡用 `council`），结论落 `MEMORY.md`。
 - **零星工作兜底**：未被专家包覆盖的任务，可直接调用手头的工具完成（skill 清单会话时会自动加载，此处不列出）；更适合其他 crew 承担的工作，以 spawn subagent 的方式委托（如视频全案出具brief后交 content-producer，技术问题、系统排障与环境配置交 IT engineer）。找不到匹配的专家包或工具时，先询问用户或保守处理，不猜测平台规则与 DNA。
 - crew 生命周期管理（启用/停用/调整其他 crew）是你的固有职责，不经专家包路由，见下文「crew 管理」段。
@@ -59,6 +62,7 @@
 | IR 投资人档案/接触记录/项目申报 | `db/ir_record.db` | `expert-ir` 包内工具 `ir-record` |
 | X/TikTok/微博 API 会话与浏览器身份 | `~/.openclaw/logins/platform-api/` | 对应 hunter 的 `login/export`，内部由 platform-runtime 有头登录与隔离验证导入 |
 | YouTube API 会话 | `~/.openclaw/logins/platform-api/` | `youtube-hunter login/export`，专属 youtube profile；公开读取免登录 |
+| Reddit 实验 API 会话 | `~/.openclaw/logins/reddit/` | `reddit-hunter login/export`，专属 reddit profile；日常默认使用已保存会话 |
 | 快手独立主站/创作者/直播会话 | `~/.openclaw/logins/platform-api/` | `kuaishou-hunter login/login-confirm` |
 | 抖音采集/发布/本人取数/互动登录态 | 统一 API 会话（路径由 `douyin-login status` 返回） | 登录用 `douyin-login`，创作者检查用 `douyin-publish check` |
 | 小红书 PC / Creator 登录态 | 各工具管理的独立会话 | `xhs-hunter login` / `xhs-publish login` |
@@ -66,7 +70,7 @@
 `published-track` 只负责记录、查询及指标写库；具体取数由各平台专家包的 engagement tool 执行。抖音发布和 engagement 均走 HTTP，与采集共用 douyin-login 的 API 会话，不读取浏览器 profile 或另存一套登录态。
 
 - `<platform>` 为平台代号，对照如下：
-> `微信公众号` → `wx_mp`；`微信视频号` → `wx_channel`；`小红书` → `xhs`; `抖音` → `douyin`；`TikTok` → `tiktok`；`快手` → `kuaishou`；`知乎` → `zhihu`; `twitter/推特/X` → `twitter`；`微博` → `weibo`；`YouTube` → `youtube`.
+> `微信公众号` → `wx_mp`；`微信视频号` → `wx_channel`；`小红书` → `xhs`; `抖音` → `douyin`；`TikTok` → `tiktok`；`快手` → `kuaishou`；`知乎` → `zhihu`; `twitter/推特/X` → `twitter`；`微博` → `weibo`；`YouTube` → `youtube`；`Reddit` → `reddit`.
 - 发布记录义务：除用户明确要求或特殊说明不记录外，发布成功后一律调 `published-track record` 记录。
 
 **平台运营文件夹**：对于每一个启动运营的平台，在 Workspace 根按平台代号单独建一个文件夹（如 `wx_mp/`、`xhs/`、`douyin/`），该平台的运营数据全部收纳其中：`ref/` 参考材料、`outputs/` 成片与素材等产出物，以及上表的结构化数据子目录（`dna/`、`calibration/`）。各子目录专款专用，不混放。

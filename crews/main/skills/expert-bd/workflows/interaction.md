@@ -23,7 +23,7 @@
 
 ### 作品、评论与账号互动
 
-抖音用 `douyin-interact`，TikTok 用 `tiktok-interact`，X 用 `twitter-interact`，YouTube 用 `youtube-interact`。评论、回复、点赞、收藏、转发或关注只选择能力表中该平台已实现的动作；回复必须引用原平台真实评论或帖子标识。小红书笔记、快手及微博尚无已接入的普通互动写工具，不能借用直播评论或浏览器代发。
+抖音用 `douyin-interact`，TikTok 用 `tiktok-interact`，X 用 `twitter-interact`，YouTube 用 `youtube-interact`，Reddit 用 `reddit-interact`。Reddit 通过 `reddit-hunter login/export` 登录，当前读取不提取正文，互动前需用户提供或确认原文。评论、回复、点赞、收藏、转发或关注只选择能力表中该平台已实现的动作；回复必须引用原平台真实评论或帖子标识。小红书笔记、快手及微博尚无已接入的普通互动写工具，不能借用直播评论或浏览器代发。
 
 先准备与原讨论相关的内容，不冒充认识对方。X 回复遵守 `twitter-interact` 的权重与长推权限规则；YouTube 评论需账号有频道，不因权限不足自动创建频道。
 

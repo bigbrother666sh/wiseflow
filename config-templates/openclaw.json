@@ -379,10 +379,7 @@
         "enabled": false
       },
       "tokenjuice": {
-        "enabled": true,
-        "config": {
-          "agentIds": ["it-engineer"]
-        }
+        "enabled": true
       },
       "memory-core": {
         "enabled": true

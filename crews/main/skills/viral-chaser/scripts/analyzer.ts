@@ -9,6 +9,7 @@ import { extractAudio } from "./audio_extractor.ts"
 import { transcribeAudio } from "./transcriber.ts"
 import { understandAudio } from "./audio_understanding.ts"
 import type { AudioAnalysisResult } from "./audio_understanding.ts"
+import { measureLoudness } from "./audio_loudness.ts"
 
 const execFileAsync = promisify(execFile)
 const HELP = "Usage: viral-chaser --video <local-video> [--audio <local-audio>] [--output-dir <directory>] [--no-frames] [--no-audio-analysis]\n"
@@ -121,6 +122,9 @@ export async function analyze(options: { video: string; audio?: string; outputDi
     ? { status: "skipped" as const, reason: "DISABLED" }
     : await understandAudio(audioInput, directory)
   if (transcriptionError && audioAnalysis.status !== "ok") throw transcriptionError
+  const loudnessSource = audioAnalysis.audioPath || audio.audioPath
+  const loudness = await measureLoudness(loudnessSource, transcript.segments)
+  if (loudness.status === "failed") warnings.push("LOUDNESS_FAILED")
   const timestamps = options.noFrames ? [] : keyFrameTimestamps(metadata.durationSeconds, transcript.segments)
   const frames = options.noFrames ? [] : await extractKeyFrames(video, directory, metadata.durationSeconds, transcript.segments)
   const warnings: string[] = []
@@ -136,6 +140,7 @@ export async function analyze(options: { video: string; audio?: string; outputDi
     transcript: { ...transcript, available: !transcriptionError, durationSeconds: audio.durationSeconds, truncated,
       ...(transcriptionError ? { error: transcriptionError.message } : {}) },
     audioAnalysis,
+    loudness,
     frames, warnings,
     localPaths: { video, audio: audio.audioPath, tmpDir: directory,
       ...(audioAnalysis.file ? { audioAnalysis: audioAnalysis.file } : {}),

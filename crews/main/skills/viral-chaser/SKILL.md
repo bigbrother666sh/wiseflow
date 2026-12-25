@@ -139,6 +139,17 @@ The script outputs a **JSON object to stdout**. Read it and proceed with analysi
       "uncertainties": []
     }
   },
+  "loudness": {
+    "status": "ok",
+    "integratedLufs": -5.77,
+    "truePeakDbtp": 0.53,
+    "lra": 1.1,
+    "speechMeanDb": -8.2,
+    "gapMeanDb": -8.43,
+    "speechGapDiffDb": 0.23,
+    "speechWindows": 7,
+    "gapWindows": 6
+  },
   "frames": ["<platform>/ref/<slug>/references/frames/frame_00_0s.jpg", "..."],
   "localPaths": {
     "video": "<platform>/ref/<slug>/references/video.mp4",
@@ -154,6 +165,7 @@ The script outputs a **JSON object to stdout**. Read it and proceed with analysi
 - `frames`: 最多 12 张，覆盖开场（0s / 3s）、各口播段中点与全片比例点（25% / 50% / 63% / 75% / 90%）——**反转植入类作品的反转点通常在 55%-76%，只抽前几秒会完全错过**。
 - `transcript.estimated=false` 表示使用公共 ASR 返回的真实时间戳；`true` 表示接口没有返回分段时按音频时长估算。报告据实际结果注明，不能将估算时间写为精确时间。
 - `audioAnalysis.status` 为 `ok` / `skipped` / `failed`。仅 `ok` 时将 `analysis` 作为声音分析依据，并读取独立保存的 `audio-analysis.json`；其他状态写明未分析或失败，不能凭口播文本/静帧补造 BGM、音效或语气。显式跳过时 `reason=DISABLED`。
+- `loudness` 是本地 ffmpeg 实测（不靠模型），用原始质量音轨（`analysis-soundtrack.flac`，没有时回退 `analysis-audio.wav`）测：`integratedLufs`（整体响度）、`truePeakDbtp`（真峰值）、`lra`（响度区间/动态）、`speechMeanDb` / `gapMeanDb`（口播段 / 句间空档的平均电平）、`speechGapDiffDb`（两者差值）。**声音分析与报告必须引用这组数字**，不能只写定性描述；`status=failed` 时警告 `LOUDNESS_FAILED` 并手测（`ffmpeg -af loudnorm` + `volumedetect`）。
 - Understanding 音轨保存为 `analysis-soundtrack.flac`，保留源采样率与声道，以 Base64 提交；不复用 ASR 的16kHz单声道或压缩副本。单次分析最多前10分钟，本地 Base64 通路上限100MB；超过时报告失败，不上传或换模型。结果保存模型、覆盖时长、requestId 与 usage，不保存 Base64 或密钥。
 - Understanding 的事件时间始终标为估计值，与画面交叉核对后再写声音变化，不能用作精确字幕、卡点或口型对齐。其描述不混入口播逐字稿或 DNA 字数/密度统计。
 - ASR 失败而 Understanding 成功时仍可分析声音与关键帧；此时 `transcript.available=false`，报告写“无可用逐字稿”及失败原因，不将声音概述当作转写，也不因 ASR 失败就断言无人声。
@@ -243,6 +255,7 @@ Read: <platform>/ref/<slug>/references/frames/frame_01_3s.jpg
 - **字幕与贴图**：字体粗细、位置、背景框、箭头标注、重点字变色放大
 - **声音形态**：原声口播 / TTS 旁白 / 纯画面 + 字幕；BGM 类型与主从关系；音效使用（如反转处 whoosh）
 - **声音设计**：BGM 的风格、情绪、节奏及与人声的主从关系；口播表达风格、语气、语速、停顿与重音；音效和声音变化的大致区间。不凭音色描述认定真人/TTS来源，不猜曲名、精确 BPM 或因声音设计导致爆款。缺少声音分析时注明缺口。
+- **音量与响度（必填，取 `loudness` 实测，不写定性）**：`integratedLufs` / `truePeakDbtp` / `lra` / `speechMeanDb`、`gapMeanDb`、`speechGapDiffDb`。报告需明确「响度是否拉满」「动态是否压死」（如 −5.77 LUFS、TP +0.53 dBTP、LRA 1.10、口播-空档差 0.23 dB 就是典型拉满+压死）；下游制作（daily-media-operation §3.2.4）直接拿这些数值当混音目标。**没有这组数字不得写“音量大/声音很响”这类结论。**
 - **整体视觉标签**：3–5 个关键词
 
 ### 7. 内容形态判定与制作指向

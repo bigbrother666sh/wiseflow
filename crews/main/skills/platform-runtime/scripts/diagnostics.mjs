@@ -96,6 +96,12 @@ export function safeDiagnostic(error, { redact, saved } = {}) {
         && typeof publication.submission_attempted === 'boolean') {
       detail.publication = { stage: publication.stage, submission_attempted: publication.submission_attempted };
     }
+    const youtube = error.detail.youtube_publication;
+    if (youtube && ['preparing', 'media_upload', 'post_submit', 'post_response', 'metadata_update'].includes(youtube.stage)
+        && typeof youtube.submission_attempted === 'boolean') {
+      detail.youtube_publication = { stage: youtube.stage, submission_attempted: youtube.submission_attempted };
+      if (typeof youtube.video_id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(youtube.video_id)) detail.youtube_publication.video_id = youtube.video_id;
+    }
     if (Object.keys(detail).length) diagnostic.detail = detail;
   }
   return diagnostic;

@@ -16,7 +16,7 @@
 - 微信公众号公开内容读取只接受用户提供的文章、主页、专题页或合集链接，由 `wx-mp-hunter` 执行；不按公众号名搜索、不读取本机微信数据。`expert-wx-mp` 的样本与主题采集流程遵守同一范围。
 - `published-track` 只管理发布记录、查询和指标入库，不负责平台取数；具体取数全部放在对应专家包的 engagement tool，工具采集后调用 `published-track update-metrics`。
 - 后续能力移植和新增平台均按此划分。抖音采集、创作者发布、本人取数和 expert-bd 互动共用 douyin-login 的 API 会话；平台请求走 HTTP，主站与创作者 token/证书分别维护，不读取 Camoufox profile、不拼接凭据、不走 login-manager。旧浏览器收据仅保留历史提交核查，不用于新登录或发布。
-- TikTok、快手、X、微博、YouTube 共用 `platform-runtime` 内部运行库；登录与会话管理归运行库，由 `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` / `youtube-hunter` 暴露登录命令，不另设 `login-manager` 技能。五平台签名统一调用 Relay，平台 HTTP、登录、上传与会话保留在客户端，不提供本地签名回退。Relay 只计算签名，不提供验证码求解；遇到验证码停止并交用户在平台处理，不引入视觉识别、OpenCV 或 ONNX 模型。安装按固定五平台配置裁剪业务外模块和依赖，上游版本、包校验值、注册结构变化必须复核后升级。YouTube 公开读取可免登录，创作与本人取数归 `expert-youtube`，互动写操作归 `expert-bd`；自动视频发布/删除未接入，不启用 BotGuard 求解或另装 Chromium。
+- TikTok、快手、X、微博、YouTube 共用 `platform-runtime` 内部运行库；登录与会话管理归运行库，由 `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` / `youtube-hunter` 暴露登录命令，不另设 `login-manager` 技能。五平台签名统一调用 Relay，平台 HTTP、登录、上传与会话保留在客户端，不提供本地签名回退。Relay 只计算签名，不提供验证码求解；遇到人工验证码停止并交用户在平台处理，不引入视觉识别、OpenCV 或 ONNX 模型。安装按固定五平台配置裁剪业务外模块和依赖，上游版本、包校验值、注册结构变化必须复核后升级。YouTube 公开读取可免登录，创作与本人取数归 `expert-youtube`，互动写操作归 `expert-bd`；视频上传发布、定时、封面标签与删除由 youtube-publish 执行，网页校验复用 Xiaobei Browser 的原 YouTube profile 和导出身份，账号鉴权仍走 Relay，不新增浏览器、npm 依赖或服务端求解接口。该浏览器适配尚待实号验证，遇平台不接受时停止，不切换浏览器或出口。
 
 - main 的 `expert-osbi` 只保留 OSBI Client 安装与接入说明；启用后将客户端提供的 `osbi-manage` / `osbi-query` 完整目录复制或软链到 `expert-osbi/tools/`，采集、调度、存储与查询由 OSBI Client / Server 承担，不内置研究 workflow、RSS 工具或情报记录工具。`expert-bd` 保留 Lead Hunting，负责潜客探索筛选、互动和联络；邮件联络使用公共 `email-ops`。其他任务的原始资料获取按平台调用 `douyin-hunter` / `xhs-hunter` / `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` / `youtube-hunter` / `wx-mp-hunter` 或公共 `smart-search`；公开直播读取与监听使用 `douyin-hunter live` / `xhs-hunter live` / `tiktok-hunter live` / `kuaishou-hunter live` / `youtube-hunter live`，直播写操作归 BD。技能操作指导必须写出具体技能名，不用“使用一级 hunter”等泛称代替。
 
@@ -108,5 +108,5 @@ SKILL.md 是写给**执行时的智能体**看的操作手册，不是开发日�
 ### Playwright 与 Chromium 共用
 
 - 所有技能共用 `browser/package.json` 锁定的 `playwright-core`，仅安装到 `browser/node_modules`；技能不得另声明 `playwright` / `playwright-core` / `@playwright/test`，不得安装 Python Playwright。
-- Chromium headless shell 由 `scripts/install-playwright.mjs` 在安装/升级时预装，唯一缓存是 `browser/.browsers`；不要在技能内下载、回退系统 Chrome 或另建浏览器缓存。
+- Chromium headless shell 由 `scripts/install-playwright.mjs` 在安装/升级时预装，唯一缓存是 `browser/.browsers`；不要在技能内下载、回退系统 Chrome 或另建浏览器缓存。YouTube 发布复用 Xiaobei Browser，不新增完整 Chromium 安装。
 - Node 使用 `browser/scripts/shared-playwright.mjs`，Python 使用 `browser/bridge/shared_playwright.py`；缺依赖交统一安装器修复，技能执行时不临时下载。网页浏览和仍需浏览器的平台会话走 xiaobei-browser/Camoufox；已有 API 登录的平台按各自技能约定执行。

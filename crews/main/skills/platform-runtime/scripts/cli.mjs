@@ -13,6 +13,7 @@ import { videoTransportPolicy } from './weibo-video.mjs';
 import { completePublication, matchWeiboVideo, creatorRecordId } from './publication.mjs';
 import { xPublicationFailure } from './x-publication.mjs';
 import { downloadYoutube } from './youtube-download.mjs';
+import { youtubePublicationFailure, youtubePublicationFlags } from './youtube-publication.mjs';
 import { canonical, platforms, stateHome, emit, PlatformError, runBackend, networkProxy, requireWriteSession, activeAccount, credential, atomicJson, reportError, packageRoot } from './backend.mjs';
 
 import { resolvePreupload, consumeResolution } from './kuaishou-resolution.mjs';
@@ -261,6 +262,10 @@ export async function publish(platform, input) {
   bounded(args);
   const parsed = await validateArgs(platform, command, args);
   if (parsed.global.raw) throw new PlatformError('USAGE', '发布需要标准化结果，不支持 --raw');
+  if (platform === 'youtube') {
+    if (!parsed.options.video || !parsed.options.title?.trim()) throw new PlatformError('USAGE', 'YouTube 发布必须提供 --video 与非空 --title');
+    if (parsed.options.schedule && !(Date.parse(parsed.options.schedule) > Date.now())) throw new PlatformError('USAGE', '--schedule 必须是将来的 ISO 时间');
+  }
   if (!sourceFolder) throw new PlatformError('USAGE', '发布必须提供 --source-folder，以便保存结果与记录发布');
   const images = args.filter(arg => arg === '--image').length;
   const hasVideo = args.includes('--video');
@@ -297,7 +302,8 @@ export async function publish(platform, input) {
     args[index + 1] = '@' + resolve(rawText.slice(1));
   }
   if (!text && !images && !hasVideo) throw new PlatformError('USAGE', '没有待发布内容');
-  const recordDistribution = distributeStatus ?? (platform === 'kuaishou' && hasVideo && parsed.options.visibility === 'private' ? '1' : undefined);
+  const recordDistribution = distributeStatus ?? (['kuaishou', 'youtube'].includes(platform) && hasVideo
+    && (parsed.options.visibility === 'private' || platform === 'youtube' && parsed.options.schedule) ? '1' : undefined);
   const videoIndex = args.indexOf('--video') + 1;
   if (!confirm) return { ok: true, preview: true, platform, command, args, source_folder: resolve(sourceFolder), text,
     ...(videoApproval ? { video_confirmation: await verifyVideoUpload(args[videoIndex], videoApproval) } : {}),
@@ -314,12 +320,16 @@ export async function publish(platform, input) {
     let resolvedRetryUserId;
     try { receipt = JSON.parse(await readFile(receiptPath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (receipt && receipt.account !== alias) throw new PlatformError('ACCOUNT_MISMATCH', '作品目录已绑定其他发布账号，请核对结果文件');
+    if (platform === 'youtube' && receipt?.result?.publication?.metadata_complete === false) {
+      return { ok: false, platform, ...youtubePublicationFlags(receipt.result), recorded: false, result: receipt.result,
+        receipt: receiptPath, message: '视频已创建，但元数据未完成；到 Studio 按该 ID 补设置，不要重新上传' };
+    }
     if (receipt && !receipt.result && platform === 'kuaishou' && await consumeResolution(folder, alias, receipt)) {
       resolvedRetryUserId = receipt.user.id;
       receipt = undefined;
     }
     if (receipt && !receipt.result) {
-      const failed = platform === 'x' && receipt.state === 'failed' && receipt.submission_attempted === false;
+      const failed = ['x', 'youtube'].includes(platform) && receipt.state === 'failed' && receipt.submission_attempted === false;
       throw new PlatformError(failed ? receipt.error : 'PUBLISH_UNKNOWN',
         failed ? '本目录上次操作在帖子提交前失败；保留收据，先处理账号或上传问题，不自动重试'
           : '已有未结案提交，先在本人作品或原平台核查，禁止自动重发', 1, receipt.diagnostic,
@@ -357,6 +367,10 @@ export async function publish(platform, input) {
       await atomicJson(receiptPath, receipt);
       try {
         const result = await runBackend(platform, [...command.split(' '), ...args]);
+        if (platform === 'youtube' && result.data?.id) {
+          result.data.publication = { created: true, metadata_complete: true, public: null, playable: null,
+            visibility: parsed.options.visibility || 'public', ...(parsed.options.schedule ? { scheduled_at: parsed.options.schedule } : {}) };
+        }
         if (platform === 'tiktok' && result.data?.id && result.data.url?.includes('/@_/')) {
           if (me.data.user?.url?.includes('/@')) result.data.url = me.data.user.url.replace(/\/$/, '') + '/' + (result.data.kind === 'image' ? 'photo' : 'video') + '/' + result.data.id;
           else throw new PlatformError('PUBLISH_UNKNOWN', '提交返回作品ID，但账号用户名不可得，不能将占位链接当作成功链接');
@@ -372,6 +386,23 @@ export async function publish(platform, input) {
       } catch (error) {
         const message = error instanceof PlatformError ? error.message : '本地处理失败，请检查依赖和输入';
         const diagnostic = error instanceof PlatformError ? error.diagnostic : undefined;
+        if (platform === 'youtube') {
+          const failure = youtubePublicationFailure(diagnostic);
+          if (failure.video_id) {
+            const result = { id: failure.video_id, url: failure.url, kind: 'video', title: parsed.options.title,
+              author: me.data.user, status: parsed.options.schedule || parsed.options.visibility === 'private' ? 'private' : 'reviewing',
+              publication: { created: true, metadata_complete: false, public: null, playable: null,
+                ...(parsed.options.schedule ? { scheduled_at: parsed.options.schedule } : {}) } };
+            receipt = { ...receipt, ...failure, result, error: error.code, error_message: message, ...(diagnostic ? { diagnostic } : {}) };
+            await atomicJson(receiptPath, receipt);
+            return { ok: false, platform, ...youtubePublicationFlags(result), recorded: false, result, receipt: receiptPath,
+              message: '视频已创建，后续设置未完成；按返回 ID 到 Studio 核查，禁止重新上传。' + message };
+          }
+          await atomicJson(receiptPath, { ...receipt, ...failure, error: error.code || 'ERROR', error_message: message, ...(diagnostic ? { diagnostic } : {}) });
+          throw new PlatformError(failure.submission_attempted ? 'PUBLISH_UNKNOWN' : error.code || 'PUBLISH_FAILED',
+            (failure.submission_attempted ? '提交结果未知，先核查本人作品，禁止直接重发。' : '尚未提交建视频请求。') + message,
+            error.exitCode || 1, diagnostic, { ...failure, receipt: receiptPath });
+        }
         if (platform === 'x') {
           const failure = xPublicationFailure(diagnostic);
           const messagePrefix = failure.submission_attempted
@@ -400,10 +431,10 @@ export async function publish(platform, input) {
         receipt = { ...receipt, recorded: true, record };
         await atomicJson(receiptPath, receipt);
       } catch (error) {
-        return { ok: true, platform, published: true, recorded: false, result: receipt.result, receipt: receiptPath, ...confirmation, message: error.message };
+        return { ok: true, platform, published: true, ...(platform === 'youtube' ? youtubePublicationFlags(receipt.result) : {}), recorded: false, result: receipt.result, receipt: receiptPath, ...confirmation, message: error.message };
       }
     }
-    return { ok: true, platform, published: true, recorded: true, result: receipt.result, receipt: receiptPath, ...confirmation };
+    return { ok: true, platform, published: true, ...(platform === 'youtube' ? youtubePublicationFlags(receipt.result) : {}), recorded: true, result: receipt.result, receipt: receiptPath, ...confirmation };
   }).finally(async () => {
     if (snapshotDirectory) await rm(snapshotDirectory, { recursive: true, force: true }).catch(() => {});
   });
@@ -476,7 +507,7 @@ export async function main(argv = process.argv.slice(2)) {
   let [platform, role, action, ...args] = argv;
   platform = canonical(platform);
   if (!action || ['--help', '-h', 'help'].includes(action)) {
-    emit({ ok: true, platform, role, commands: role === 'hunter' ? ['check', 'methods', 'search', 'user', 'user-posts', 'comments', 'fetch', 'call', 'login', 'login-confirm', ...(methods(platform, role).some(key => key.startsWith('live ')) ? ['live'] : []), ...(platform === 'kuaishou' ? [] : ['login-status', 'export', ...(platform === 'tiktok' ? ['prepare-write'] : [])])] : role === 'engagement' ? ['check', 'list', 'fetch --record-id <行ID>', 'daily'] : role === 'publish' ? ['check', 'publish --source-folder DIR --text TEXT [--image FILE | --video FILE] [--confirm]', ...(platform === 'kuaishou' ? ['resolve-preupload --source-folder DIR --account ALIAS [--evidence FILE --receipt-sha256 SHA256 --confirm]'] : [])] : methods(platform, role), call_syntax: '<resource> <action> [平台选项]；写操作默认预览，加 --confirm 执行' });
+    emit({ ok: true, platform, role, commands: role === 'hunter' ? ['check', 'methods', 'search', 'user', 'user-posts', 'comments', 'fetch', 'call', 'login', 'login-confirm', ...(methods(platform, role).some(key => key.startsWith('live ')) ? ['live'] : []), ...(platform === 'kuaishou' ? [] : ['login-status', 'export', ...(platform === 'tiktok' ? ['prepare-write'] : [])])] : role === 'engagement' ? ['check', 'list', 'fetch --record-id <行ID>', 'daily'] : role === 'publish' ? ['check', 'methods', platform === 'youtube' ? 'publish --source-folder DIR --video FILE --title TITLE [--text DESCRIPTION --tag TAG --cover FILE --visibility public|private --schedule ISO --confirm]' : 'publish --source-folder DIR --text TEXT [--image FILE | --video FILE] [--confirm]', ...(platform === 'youtube' ? ['delete VIDEO [--confirm]'] : []), ...(platform === 'kuaishou' ? ['resolve-preupload --source-folder DIR --account ALIAS [--evidence FILE --receipt-sha256 SHA256 --confirm]'] : [])] : methods(platform, role), call_syntax: '<resource> <action> [平台选项]；写操作默认预览，加 --confirm 执行' });
     return;
   }
   if (action === 'check') {
@@ -510,7 +541,13 @@ export async function main(argv = process.argv.slice(2)) {
     const evidence = evidencePath ? JSON.parse(await readFile(resolve(evidencePath), 'utf8')) : undefined;
     return emit(await locked(platform, account, () => resolvePreupload(folder, account, evidence, confirm, expected)));
   }
-  if (role === 'publish' && ['publish', 'post'].includes(action)) return emit(await publish(platform, args));
+  if (role === 'publish' && ['publish', 'post'].includes(action)) {
+    const result = await publish(platform, args);
+    emit(result);
+    if (result.ok === false) process.exitCode = 1;
+    return;
+  }
+  if (role === 'publish' && platform === 'youtube' && action === 'delete') return emit(await call(platform, role, ['item', 'delete', ...args]));
   if (role === 'engagement' && ['list', 'fetch', 'daily'].includes(action)) return emit(await engagement(platform, action, args));
   if (role === 'publish' || role === 'engagement') throw new PlatformError('USAGE', '不支持该子命令');
   if (role === 'creator' && action !== 'call') throw new PlatformError('USAGE', '使用 call channel create [--name NAME --handle HANDLE] [--confirm]');

@@ -100,6 +100,8 @@ export async function networkProxy(platform) {
 export async function runBackend(platform, args, { home = stateHome, identityFile, stream = false, timeout, signal, loginJob, onSpawn } = {}) {
   if (signal?.aborted) throw new PlatformError('CANCELLED', '平台任务已取消');
   let budget = timeout ?? 360000;
+  const youtubeWrite = platform === 'youtube' && args[0] === 'item' && ['publish', 'delete'].includes(args[1]);
+  if (youtubeWrite && args[1] === 'publish' && timeout === undefined) budget = 30 * 60000;
   if (platform === 'weibo' && isVideoPublish(args)) {
     const policy = videoTransportPolicy(platforms.weibo.video_transport);
     if (!policy.valid) throw new PlatformError('USAGE', policy.message);
@@ -124,7 +126,7 @@ export async function runBackend(platform, args, { home = stateHome, identityFil
     let stdout = '', stderr = '', timedOut = false, killTimer;
     const stop = () => {
       child.kill('SIGTERM');
-      killTimer ||= setTimeout(() => child.kill('SIGKILL'), 2000);
+      killTimer ||= setTimeout(() => child.kill('SIGKILL'), youtubeWrite ? 12000 : 2000);
     };
     const cancel = () => stop();
     signal?.addEventListener('abort', cancel, { once: true });

@@ -42,4 +42,4 @@ export 先在隔离状态目录导入并在线核验用户，再替换此 alias�
 
 代理使用 `PLATFORM_API_YOUTUBE_PROXY`，其次 `PLATFORM_API_PROXY`，再按专属 Camoufox 配置选择；空变量表示直连，不隐式读取 HTTP(S)_PROXY。浏览器登录需 HTTP(S) 出口。会话与错误处理见 [运行库说明](../platform-runtime/references/login.md)。
 
-自己频道视频/私享与草稿列表及指标回填使用 `expert-youtube` 的 youtube-engagement；评论、点赞、稍后观看、订阅和直播发言使用 expert-bd。自动发布/删除视频、资料修改、私信和送礼支付未接入，不通过 call 绕过。
+自己频道视频/私享与草稿列表及指标回填使用 `expert-youtube` 的 youtube-engagement；视频上传发布、定时、封面与标签设置和删除使用其 youtube-publish。评论、点赞、稍后观看、订阅和直播发言使用 expert-bd。资料修改、私信和送礼支付未接入，不通过 call 绕过。

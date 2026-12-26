@@ -25,7 +25,7 @@
 | TikTok 创作、发布与本人作品复盘 | `expert-tiktok` |
 | 快手创作、发布与本人作品复盘 | `expert-kuaishou` |
 | X/Twitter 创作、发布与本人作品复盘 | `expert-twitter` |
-| YouTube 频道定位、内容 Brief、本人作品复盘与频道创建 | `expert-youtube`；自动视频发布/删除未接入 |
+| YouTube 频道定位、内容 Brief、视频发布/定时/封面与删除、本人作品复盘与频道创建 | `expert-youtube`；发布使用 youtube-publish |
 | TikTok/快手/X/微博内容搜索、账号、作品、评论与下载 | 一级 `tiktok-hunter` / `kuaishou-hunter` / `x-hunter` / `weibo-hunter` |
 | 微博发布 | `weibo-publish` |
 | YouTube 视频、频道、评论、播放列表、下载与直播读取 | `youtube-hunter`；公开读取免登录 |

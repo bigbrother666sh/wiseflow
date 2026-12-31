@@ -10,7 +10,7 @@
 #
 # 执行流程：
 #   0. Ubuntu/Debian 检查并补齐基础工具；Python 由小贝自管，不添加 PPA
-#   1. 检测 OS + arch → 选 tarball asset（linux-x64 / mac-arm64 / mac-x64 / win-x64）
+#   1. 检测 OS + arch → 选 tarball asset（linux-x64 / mac-arm64 / win-x64）
 #   2. bootstrap gum UI（TTY 才有，非 TTY 静默跳过）
 #   3. 解析最新 release tag（GitHub API，回退 gh CLI）
 #   4. 下载 xiaobei-{ver}-{plat}.{tar.zst|tar.gz} → 临时文件（linux 用 zst，mac/win 用 gzip，bsdtar 原生支持）
@@ -419,6 +419,10 @@ detect_platform_asset() {
         *) ui_error "Unsupported arch: $(uname -m)"; exit 1 ;;
     esac
     if [[ "$OS" == "macos" ]]; then
+        if [[ "$arch" == "x64" && -z "${XIAOBEI_TAG:-}" && -z "${XIAOBEI_TARBALL:-}" ]]; then
+            ui_error "New releases provide Apple Silicon macOS packages only; Intel Mac users may explicitly select the legacy v5.8.4 tag."
+            exit 1
+        fi
         PLAT="mac-$arch"
         # macOS bsdtar 不带 zstd filter、小白机也无 zstd 二进制，用 gzip（bsdtar 原生支持）
         TAR_EXT="tar.gz"

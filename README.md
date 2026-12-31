@@ -77,6 +77,8 @@ xiaobei 由Wiseflow (原AI首席情报官）作者 bigbrother666sh 开发。
 
 **推荐使用 Ubuntu 22.04 及以上版本**，也支持 macOS 和 Windows。主机配置建议如下：
 
+后续发行包及原生 CI 覆盖 **Linux x64、Windows x64、macOS Apple Silicon（ARM64）**；不再新增 Intel Mac 安装包，5.8.4 的既有 Intel Mac 包保留。
+
 | 项目 | 最低要求 | 推荐配置 |
 |------|---------|---------|
 | CPU | 2 核 | 4 核及以上 |

@@ -11,6 +11,7 @@
 #     $env:XIAOBEI_FORCE       =1 force overwrite existing runtime data (~\.openclaw)
 #     $env:XIAOBEI_SKIP_BIND   =1 skip the WeChat scan-to-bind step at the end
 #     $env:XIAOBEI_SKIP_BROWSER=1 skip camoufox-cli browser binary (smoke/CI)
+#     $env:XIAOBEI_SKIP_SERVICE=1 skip OS service management and online migration (CI)
 #     $env:XIAOBEI_NO_PROMPT   =1 skip all interactive prompts (CI/automation)
 #
 # Usage (PowerShell; missing Git Bash/FFmpeg are installed automatically):
@@ -56,7 +57,7 @@ $AtomgitMirror = "https://atomgit.com/wiseflow/xiaobei"
 $AtomgitApi = "https://api.atomgit.com/api/v5/repos/wiseflow/xiaobei"
 
 $Root = if ($env:XIAOBEI_HOME) { $env:XIAOBEI_HOME } else { Join-Path $env:USERPROFILE "xiaobei" }
-$OpenclawHome = if ($env:OPENCLAW_HOME) { $env:OPENCLAW_HOME } else { Join-Path $env:USERPROFILE ".openclaw" }
+$OpenclawHome = if ($env:OPENCLAW_STATE_DIR) { $env:OPENCLAW_STATE_DIR } elseif ($env:OPENCLAW_HOME) { $env:OPENCLAW_HOME } else { Join-Path $env:USERPROFILE ".openclaw" }
 
 # Behavior switches (env vars, =1 to enable).
 # IMPORTANT: use $script: scope so these are visible inside functions (Place-Config,
@@ -66,6 +67,7 @@ $OpenclawHome = if ($env:OPENCLAW_HOME) { $env:OPENCLAW_HOME } else { Join-Path 
 $script:Force       = ($env:XIAOBEI_FORCE         -eq "1" -or $env:XIAOBEI_FORCE         -eq "true")
 $script:SkipBind    = ($env:XIAOBEI_SKIP_BIND    -eq "1" -or $env:XIAOBEI_SKIP_BIND    -eq "true")
 $script:SkipBrowser = ($env:XIAOBEI_SKIP_BROWSER -eq "1" -or $env:XIAOBEI_SKIP_BROWSER -eq "true")
+$script:SkipService = ($env:XIAOBEI_SKIP_SERVICE -eq "1" -or $env:XIAOBEI_SKIP_SERVICE -eq "true")
 $script:NoPrompt    = ($env:XIAOBEI_NO_PROMPT   -eq "1" -or $env:XIAOBEI_NO_PROMPT   -eq "true")
 
 $NodeExe   = Join-Path $Root "tools\node\node.exe"
@@ -318,8 +320,8 @@ function Install-Deps {
         $env:PATH = "$(Split-Path $NodeExe);$env:PATH"
         # pnpm 11 does not honor the npm_config_registry env var (in practice it still hits
         # registry.npmjs.org), so we pass an explicit --registry.
-        $env:npm_config_registry = "https://registry.npmmirror.com"
-        & $NodeExe $PnpmMjs install --prod --frozen-lockfile --registry https://registry.npmmirror.com
+        $env:npm_config_registry = if ($env:NPM_REGISTRY) { $env:NPM_REGISTRY } else { "https://registry.npmmirror.com" }
+        & $NodeExe $PnpmMjs install --prod --frozen-lockfile --registry $env:npm_config_registry
         if ($LASTEXITCODE -ne 0) { throw "pnpm install failed (exit $LASTEXITCODE)" }
         Write-Ok "deps installed"
     } finally { Pop-Location }
@@ -636,7 +638,7 @@ function Install-WeixinPlugin {
             $pkg = $j.'openclaw-weixin'.package; $ver = $j.'openclaw-weixin'.version
         } catch { Write-Warn "pin file parse failed, using default $pkg@$ver" }
     }
-    $env:npm_config_registry = "https://registry.npmmirror.com"
+    $env:npm_config_registry = if ($env:NPM_REGISTRY) { $env:NPM_REGISTRY } else { "https://registry.npmmirror.com" }
     # Idempotency check: skip only when installed version == pin
     $installed = Get-WeixinInstalledVersion $pkg
     $forceFlag = @()
@@ -667,7 +669,7 @@ function Install-AwadaPlugin {
     $hasWs   = Test-Path (Join-Path $awada "node_modules\ws")
     $hasZod  = Test-Path (Join-Path $awada "node_modules\zod")
     if ((Test-Path (Join-Path $awada "node_modules\silk-wasm")) -and (Test-Path (Join-Path $awada "node_modules\typebox")) -and $hasWs -and $hasZod) { Write-Ok "awada deps already installed"; return }
-    $env:npm_config_registry = "https://registry.npmmirror.com"
+    $env:npm_config_registry = if ($env:NPM_REGISTRY) { $env:NPM_REGISTRY } else { "https://registry.npmmirror.com" }
     Push-Location $awada
     try {
         & $NpmCmd install --omit=dev
@@ -801,6 +803,8 @@ function Install-GatewayAndEnv {
 
     Write-GatewayEnv $awkKey
 
+    if ($script:SkipService) { Write-Ok "Gateway service management skipped (XIAOBEI_SKIP_SERVICE)"; return }
+
     # setx the user env var (so new terminals / gateway subprocesses inherit AWK_API_KEY)
     if ($awkKey) {
         & setx AWK_API_KEY "$awkKey" | Out-Null
@@ -835,7 +839,7 @@ function Test-WeixinBound {
 }
 
 function Bind-WeixinChannel {
-    if ($script:SkipBind -or $script:NoPrompt) {
+    if ($script:SkipService -or $script:SkipBind -or $script:NoPrompt) {
         Write-Host "  [i]  skipping WeChat scan-to-bind (XIAOBEI_SKIP_BIND / XIAOBEI_NO_PROMPT=1); run manually later: openclaw channels login --channel openclaw-weixin" -ForegroundColor Yellow
         return
     }
@@ -855,6 +859,7 @@ function Bind-WeixinChannel {
 
 # --- main ---
 function Migrate-AutomationInference {
+    if ($script:SkipService) { Write-Ok "Automation migration deferred until Gateway startup"; return }
     $automationMigration = Join-Path $Root "scripts\repair-automation-inference.mjs"
     if (Test-Path $automationMigration) {
         Write-Stage "Migrating automation inference accounts"
@@ -879,11 +884,13 @@ function Main {
         # overwriting tools\node\node.exe and pnpm rewriting node_modules will hit the running
         # gateway's file locks ("Can't unlink already-existing object: Permission denied", observed
         # in practice).
+        if (-not $script:SkipService) {
         Write-Stage "Stopping gateway before update"
         if (Test-Path $ClawCmd) { Invoke-Streamed { & $ClawCmd gateway stop --force } }
         Get-Process node -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -like "$Root*" } |
             Stop-Process -Force -ErrorAction SilentlyContinue
+        }
     }
 
     Write-Stage "Resolving latest release (atomgit v5 API)"
@@ -945,7 +952,7 @@ function Main {
 
     if ($isUpdate) {
         $finalizeArgs = @((Join-Path $Root "scripts\finalize-openclaw-upgrade.mjs"), "--root", $Root, "--config", (Join-Path $OpenclawHome "openclaw.json"), "--skip-crew")
-        if ($isUpdate) { $finalizeArgs += "--stop-gateway" }
+        if ($isUpdate -and -not $script:SkipService) { $finalizeArgs += "--stop-gateway" }
         & $NodeExe @finalizeArgs
         if ($LASTEXITCODE -ne 0) { throw "OpenClaw configuration finalization failed" }
         # Re-running also repairs installs whose earlier setup was skipped; user files are kept.
@@ -955,11 +962,13 @@ function Main {
         Write-GatewayEnv
         & $NodeExe (Join-Path $Root 'scripts\python-runtime.mjs') service-env --root $Root --env-file (Join-Path $OpenclawHome 'daemon.env')
         if ($LASTEXITCODE -ne 0) { throw "Python service environment update failed" }
-        Repair-GatewayCmd
-        Invoke-Streamed { & $ClawCmd gateway restart }
+        if (-not $script:SkipService) {
+            Repair-GatewayCmd
+            Invoke-Streamed { & $ClawCmd gateway restart }
+        }
     } else {
         $finalizeArgs = @((Join-Path $Root "scripts\finalize-openclaw-upgrade.mjs"), "--root", $Root, "--config", (Join-Path $OpenclawHome "openclaw.json"), "--skip-crew")
-        if ($isUpdate) { $finalizeArgs += "--stop-gateway" }
+        if ($isUpdate -and -not $script:SkipService) { $finalizeArgs += "--stop-gateway" }
         & $NodeExe @finalizeArgs
         if ($LASTEXITCODE -ne 0) { throw "OpenClaw configuration finalization failed" }
         Run-SetupCrew

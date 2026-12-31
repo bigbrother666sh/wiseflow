@@ -436,6 +436,10 @@ detect_platform_asset() {
         *) ui_error "Unsupported arch: $(uname -m)"; exit 1 ;;
     esac
     if [[ "$OS" == "macos" ]]; then
+        if [[ "$arch" == "x64" && -z "${XIAOBEI_TAG:-}" && -z "${XIAOBEI_TARBALL:-}" ]]; then
+            ui_error "New releases provide Apple Silicon macOS packages only; Intel Mac users may explicitly select the legacy v5.8.4 tag."
+            exit 1
+        fi
         PLAT="mac-$arch"
         # macOS bsdtar 不带 zstd filter、小白机也无 zstd 二进制，用 gzip（bsdtar 原生支持）
         TAR_EXT="tar.gz"

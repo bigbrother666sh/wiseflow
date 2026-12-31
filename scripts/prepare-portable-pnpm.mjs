@@ -73,7 +73,7 @@ async function extractPackage(name, version, registry, destination, expectedHash
 export async function preparePortablePnpm({ output, platform = "all", registry = "https://registry.npmjs.org", manifest = manifestPath }) {
   if (!output) throw new Error("--output is required");
   const host = Object.keys(targets).find(key => targets[key].os === process.platform && targets[key].cpu === process.arch);
-  const selected = platform === "all" ? Object.keys(targets) : [platform === "host" ? host : platform];
+  const selected = platform === "all" ? ["linux-x64", "win-x64", "mac-arm64"] : [platform === "host" ? host : platform];
   if (selected.some(key => !Object.hasOwn(targets, key))) throw new Error(`Unsupported pnpm platform: ${platform}`);
   const { packageManager } = JSON.parse(fs.readFileSync(manifest, "utf8"));
   const pin = /^pnpm@(\d+\.\d+\.\d+)\+sha512\.([a-f0-9]{128})$/.exec(packageManager);

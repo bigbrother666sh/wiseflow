@@ -27,11 +27,10 @@ concurrency:
 
 jobs:
   release:
-    # PR merge → bump version + push v* tag → 触发 build-dist.yml 出 4 平台 tarball + attach release。
-    # tag push 用 GITHUB_TOKEN 不会触发下游 on:push workflow（递归保护），故这里主动
-    # gh workflow run build-dist.yml（workflow_dispatch 是递归保护例外，GITHUB_TOKEN 可触发）。
+    # One explicit dispatch publishes three-platform validated packages.
+    # build-dist does not listen for tag pushes, including pushes made with a PAT.
     if: github.event.pull_request.merged == true || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -42,11 +41,13 @@ jobs:
 
       - name: Determine bump type from PR labels
         id: bump
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "type=${{ inputs.bump_type }}" >> "$GITHUB_OUTPUT"
           else
-            LABELS='${{ toJSON(github.event.pull_request.labels.*.name) }}'
+            LABELS="$PR_LABELS"
             if echo "$LABELS" | grep -q '"major"'; then
               echo "type=major" >> "$GITHUB_OUTPUT"
             elif echo "$LABELS" | grep -q '"minor"'; then
@@ -58,8 +59,22 @@ jobs:
 
       - name: Calculate new version
         id: version
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number || '0' }}
         run: |
+          set -euo pipefail
+          if [[ "$PR_NUMBER" != 0 ]]; then
+            PREVIOUS="$(git log HEAD -1 --format=%H --grep="^Xiaobei-Release-PR: ${PR_NUMBER}$")"
+            if [[ -n "$PREVIOUS" ]]; then
+              EXISTING="$(git show "$PREVIOUS:version" | tr -d '[:space:]')"
+              [[ "$(git rev-parse "refs/tags/$EXISTING^{commit}")" == "$PREVIOUS" ]] || exit 1
+              echo "new=$EXISTING" >> "$GITHUB_OUTPUT"
+              echo "existing=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           CURRENT=$(cat version | tr -d '[:space:]')
+          [[ "$CURRENT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid current version" >&2; exit 1; }
           NUM=${CURRENT#v}
 
           IFS='.' read -r MAJOR MINOR PATCH <<< "$NUM"
@@ -89,21 +104,26 @@ jobs:
           echo "New version: $NEW_VERSION"
 
       - name: Update version file
+        if: steps.version.outputs.existing != 'true'
         run: echo "${{ steps.version.outputs.new }}" > version
 
       - name: Commit and tag
+        if: steps.version.outputs.existing != 'true'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number || '0' }}
+          RELEASE_TAG: ${{ steps.version.outputs.new }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add version
-          git commit -m "chore: bump version to ${{ steps.version.outputs.new }} [skip ci]"
-          git tag "${{ steps.version.outputs.new }}"
-          git push origin master --tags
+          git commit -m "chore: bump version to $RELEASE_TAG [skip ci]" -m "Xiaobei-Release-PR: $PR_NUMBER"
+          git tag "$RELEASE_TAG"
+          git push origin HEAD:master "refs/tags/$RELEASE_TAG"
 
       - name: Trigger build-dist tarball workflow
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.version.outputs.new }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '0' }}
         run: |
-          TAG="${{ steps.version.outputs.new }}"
-          echo "Triggering build-dist.yml with tag=$TAG"
-          gh workflow run build-dist.yml -f tag="$TAG"
+          gh workflow run build-dist.yml -f tag="$RELEASE_TAG" -f reuse_pr_number="$PR_NUMBER"

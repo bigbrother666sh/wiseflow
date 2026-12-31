@@ -1,0 +1,255 @@
+name: Shared Distribution
+
+on:
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        required: true
+      reuse_pr_number:
+        type: string
+        default: '0'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
+      validated: ${{ steps.previous_engine.outputs.restored }}
+    env:
+      NPM_REGISTRY: https://registry.npmjs.org
+      npm_config_registry: https://registry.npmjs.org
+      PNPM_CONFIG_REGISTRY: https://registry.npmjs.org
+      PIP_INDEX_URL: https://pypi.org/simple
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Identify exact build inputs
+        id: identity
+        run: node scripts/distribution-inputs.mjs identity
+      - name: Find the merged PR's successful three-platform build
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.reuse_pr_number }}
+        run: node scripts/distribution-inputs.mjs find --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER"
+      - name: Download the eligible engine
+        if: steps.previous.outputs.run_id != ''
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.previous.outputs.artifact_id }}
+          path: ${{ runner.temp }}/previous-engine
+          run-id: ${{ steps.previous.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Check engine identity and checksum
+        if: steps.download.outcome == 'success'
+        id: previous_engine
+        run: node scripts/distribution-inputs.mjs verify-engine --directory "$RUNNER_TEMP/previous-engine"
+      - name: Restore the verified engine
+        if: steps.previous_engine.outputs.restored == 'true'
+        run: python3 .github/scripts/unpack-engine.py "$RUNNER_TEMP/previous-engine/engine.tar.gz" "$RUNNER_TEMP/engine"
+      - name: Build the common engine and browser once
+        if: steps.previous_engine.outputs.restored != 'true'
+        run: bash scripts/build-distribution.sh build-stage
+      - name: Save reusable engine metadata
+        if: steps.previous_engine.outputs.restored != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine-artifact"
+          tar -I 'gzip -1' -cf "$RUNNER_TEMP/engine-artifact/engine.tar.gz" -C "$RUNNER_TEMP/engine" .
+          node scripts/distribution-inputs.mjs write-engine --archive "$RUNNER_TEMP/engine-artifact/engine.tar.gz" --output "$RUNNER_TEMP/engine-artifact/engine.json"
+      - name: Upload the common engine
+        if: steps.previous_engine.outputs.restored != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiaobei-engine
+          overwrite: true
+          path: ${{ runner.temp }}/engine-artifact/*
+          compression-level: 0
+          retention-days: 14
+      - name: Package Linux, Windows and Apple Silicon
+        run: bash scripts/build-distribution.sh pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaobei-package-linux-x64
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/out/*-linux-x64.tar.zst
+            ${{ runner.temp }}/out/distribution.json
+            ${{ runner.temp }}/out/SHA256SUMS
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaobei-package-win-x64
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/out/*-win-x64.tar.gz
+            ${{ runner.temp }}/out/distribution.json
+            ${{ runner.temp }}/out/SHA256SUMS
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaobei-package-mac-arm64
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/out/*-mac-arm64.tar.gz
+            ${{ runner.temp }}/out/distribution.json
+            ${{ runner.temp }}/out/SHA256SUMS
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaobei-package-runtime
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/out/*.tgz
+            ${{ runner.temp }}/out/*.sha256
+          compression-level: 0
+          retention-days: 14
+
+  native:
+    name: native (${{ matrix.platform }})
+    needs: build
+    # A restored engine is accepted only from the matching merged PR with all
+    # three native jobs successful. Reuse those results for metadata-only release.
+    if: needs.build.outputs.validated != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-24.04
+          - platform: win-x64
+            os: windows-2025
+          - platform: mac-arm64
+            os: macos-26
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      NPM_REGISTRY: https://registry.npmjs.org
+      npm_config_registry: https://registry.npmjs.org
+      PNPM_CONFIG_REGISTRY: https://registry.npmjs.org
+      PIP_INDEX_URL: https://pypi.org/simple
+      DIST_PLATFORM: ${{ matrix.platform }}
+      DIST_VERSION: ${{ needs.build.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+      - uses: actions/download-artifact@v4
+        with:
+          name: xiaobei-package-${{ matrix.platform }}
+          path: ${{ runner.temp }}/candidate
+      - name: Native first install, upgrade, CLI and slow IPC
+        env:
+          DIST_ARTIFACT_DIR: ${{ runner.temp }}/candidate
+        run: |
+          mkdir -p test/ci
+          cat > test/ci/native.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import os from 'node:os';
+          import net from 'node:net';
+          import {execFileSync} from 'node:child_process';
+          import {pathToFileURL} from 'node:url';
+          import {inputKey, sha256} from '../../scripts/distribution-inputs.mjs';
+          const names = {linux:'linux',darwin:'mac',win32:'win'};
+          const platform = `${names[process.platform]}-${process.arch}`;
+          assert.equal(platform, process.env.DIST_PLATFORM);
+          const directory = process.env.DIST_ARTIFACT_DIR;
+          const manifest = JSON.parse(fs.readFileSync(path.join(directory,'distribution.json')));
+          assert.equal(manifest.inputsKey,inputKey(process.cwd()));
+          assert.equal(manifest.version,process.env.DIST_VERSION);
+          const asset = `xiaobei-${manifest.version}-${platform}.tar.${platform==='linux-x64'?'zst':'gz'}`;
+          const archive = path.join(directory,asset);
+          assert.equal(await sha256(archive),manifest.files[asset]);
+          const temp = path.join(process.env.RUNNER_TEMP,'xiaobei native 中文');
+          const program = path.join(temp,'program'),state = path.join(temp,'runtime'),seed = path.join(temp,'seed');
+          fs.mkdirSync(seed,{recursive:true});
+          const env = {...process.env,OPENCLAW_STATE_DIR:state,XIAOBEI_HOME:program,XIAOBEI_TARBALL:archive,
+            XIAOBEI_TAG:manifest.version,XIAOBEI_SOURCE:'github',AWK_API_KEY:'smoke-test-key',
+            XIAOBEI_NO_PROMPT:'1',XIAOBEI_SKIP_BIND:'1',XIAOBEI_SKIP_BROWSER:'1',XIAOBEI_SKIP_SERVICE:'1',COREPACK_ENABLE_NETWORK:'0'};
+          delete env.OPENCLAW_HOME;
+          const run = (file,args) => execFileSync(file,args,{env,stdio:'inherit',timeout:40*60*1000});
+          run('tar',[...(platform==='linux-x64'?['--zstd']:[]),'-xf',archive,'-C',seed]);
+          const windows = process.platform==='win32';
+          const installer = path.join(seed,'scripts',windows?'install.ps1':'install.sh');
+          const install = file => windows
+            ? run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',file])
+            : run('bash',[file,'--no-prompt','--skip-bind','--skip-browser','--skip-service','--root',program]);
+          install(installer);
+          const node = path.join(program,'tools/node',windows?'node.exe':'bin/node');
+          const entry = path.join(program,'openclaw/openclaw.mjs');
+          for(const args of [['--version'],['daemon','--help'],['gateway','--help'],['config','validate']]) run(node,[entry,...args]);
+          const configFile=path.join(state,'openclaw.json');
+          const config=JSON.parse(fs.readFileSync(configFile));
+          config.agents.defaults.userTimezone='Pacific/Auckland';
+          fs.writeFileSync(configFile,JSON.stringify(config,null,2)+'\n');
+          for(const name of ['workspace-main/ci-upgrade-preserve.txt','openclaw-weixin/ci-upgrade-preserve.txt']) {
+            const file=path.join(state,name); fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,'CI retained user state\n');
+          }
+          install(path.join(program,'scripts',windows?'install.ps1':'install.sh'));
+          assert.deepEqual(JSON.parse(fs.readFileSync(configFile)),config);
+          for(const name of ['workspace-main/ci-upgrade-preserve.txt','openclaw-weixin/ci-upgrade-preserve.txt'])
+            assert.equal(fs.readFileSync(path.join(state,name),'utf8'),'CI retained user state\n');
+          assert.match(fs.readFileSync(path.join(state,'.env'),'utf8'),/AWK_API_KEY=.*smoke-test-key/);
+          run(node,[entry,'config','validate']);
+          const wrapper=path.join(program,'bin',windows?'openclaw.cmd':'openclaw');
+          if(windows) {
+            env.XIAOBEI_TEST_CLI=wrapper;
+            run('powershell.exe',['-NoProfile','-NonInteractive','-Command','& $env:XIAOBEI_TEST_CLI --version; exit $LASTEXITCODE']);
+          } else run(wrapper,['--version']);
+          const cli=await import(pathToFileURL(path.join(program,'openclaw/dist/cli/daemon-cli.js')));
+          for(const name of ['registerDaemonCli','runDaemonInstall','runDaemonRestart','runDaemonStart','runDaemonStatus','runDaemonStop','runDaemonUninstall'])
+            assert.equal(typeof cli[name],'function',name);
+          const {exchange}=await import(pathToFileURL(path.join(program,'browser/dist/client/transport.js')));
+          const {PROTOCOL_VERSION}=await import(pathToFileURL(path.join(program,'browser/dist/protocol/index.js')));
+          const endpoint=windows?`\\\\.\\pipe\\xiaobei-ci-${process.pid}`:path.join(os.tmpdir(),`xiaobei-ci-${process.pid}.sock`);
+          const server=net.createServer(socket=>{
+            let buffer='';let started=false;
+            socket.on('error',()=>{});
+            socket.on('end',()=>socket.destroy());
+            socket.on('data',chunk=>{
+              buffer+=chunk;
+              if(started||!buffer.includes('\n'))return;
+              started=true;
+              const request=JSON.parse(buffer.trim());
+              setTimeout(()=>{
+                const frame=Buffer.from(JSON.stringify({protocolVersion:PROTOCOL_VERSION,requestId:request.requestId,
+                  ok:true,data:'slow native 中文 & quotes',meta:{generation:request.generation}})+'\n');
+                socket.write(frame.subarray(0,61));setTimeout(()=>socket.end(frame.subarray(61)),25);
+              },2000);
+            });
+          });
+          await new Promise(resolve=>server.listen(endpoint,resolve));
+          try {
+            const result=await exchange(endpoint,{protocolVersion:PROTOCOL_VERSION,requestId:'ci-slow',generation:'ci',deadlineMs:Date.now()+10000});
+            assert.equal(result.data,'slow native 中文 & quotes');
+          } finally {await new Promise(resolve=>server.close(resolve));}
+          console.log(`Native install/upgrade/CLI/IPC passed: ${platform}`);
+          JS
+          node test/ci/native.mjs

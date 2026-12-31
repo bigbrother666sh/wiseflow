@@ -36,6 +36,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
+          # A rerun must see earlier release commits, not the original event SHA.
+          ref: master
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
 

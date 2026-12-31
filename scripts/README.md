@@ -195,6 +195,8 @@ PR CI 与发版共用 `.github/workflows/distribution.yml`：Ubuntu 24.04 上集
 
 Auto Release 只通过 workflow_dispatch 启动发版，打包不再监听 tag push；同一 PR 重跑复用已有版本/tag，已完整公开的 Release 默认跳过。维护重建须显式提供 source_ref（其 version 必须匹配 tag）和 replace_release=true，旧 Release 不会因普通重跑被覆盖。Intel Mac 不再新增发行包，旧用户可显式指定 XIAOBEI_TAG=v5.8.4；已有 5.8.4 资源保留。
 
+合并时若相同输入的 PR CI 尚在执行，自动发版最多等待 90 分钟，不并发再建一份；检查失败或等待超时会停止，处理原检查后可重跑发版。源码不同、没有对应 CI 或制品已过期时才走新的完整构建与三平台验证。
+
 Windows 的 XIAOBEI_SKIP_SERVICE=1 对应 Bash --skip-service：准备程序、配置与环境文件，跳过服务停启、进程清理、用户级 API key 持久化、绑定和需要在线 Gateway 的 Automation 迁移；正常安装行为保持。NPM_REGISTRY 可指定安装依赖的源，默认国内源保持不变。
 
 ---

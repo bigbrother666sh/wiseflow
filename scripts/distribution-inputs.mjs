@@ -66,9 +66,11 @@ export async function findValidatedRun(root, repo, prNumber, api = github) {
   const runs = await api(`${repo}/actions/runs?head_sha=${pr.head.sha}&event=pull_request&per_page=100`);
   for (const run of runs?.workflow_runs ?? []) {
     if (run.repository?.full_name !== repo || run.path !== ".github/workflows/ci.yml" ||
-        run.event !== "pull_request" || run.head_sha !== pr.head.sha || run.status !== "completed" ||
-        run.conclusion !== "success" || run.head_repository?.full_name !== pr.head.repo?.full_name ||
+        run.event !== "pull_request" || run.head_sha !== pr.head.sha ||
+        run.head_repository?.full_name !== pr.head.repo?.full_name ||
         (run.pull_requests?.length && !run.pull_requests.some(p => p.number === Number(prNumber)))) continue;
+    if (run.status !== "completed") return { ...none, pending_run_id: String(run.id) };
+    if (run.conclusion !== "success") return { ...none, failed_run_id: String(run.id) };
     const jobs = await api(`${repo}/actions/runs/${run.id}/jobs?filter=all&per_page=100`);
     if (!PLATFORMS.every(platform => jobs?.jobs?.filter(job => job.name.endsWith(`native (${platform})`))
       .sort((a, b) => b.id - a.id)[0]?.conclusion === "success")) continue;
@@ -77,6 +79,21 @@ export async function findValidatedRun(root, repo, prNumber, api = github) {
     if (artifact?.id) return { run_id: String(run.id), artifact_id: String(artifact.id) };
   }
   return none;
+}
+
+export async function waitForValidatedRun(root, repo, prNumber, {
+  api = github, waitMs = 90 * 60_000, pollMs = 30_000,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now,
+} = {}) {
+  const deadline = now() + waitMs;
+  while (true) {
+    const result = await findValidatedRun(root, repo, prNumber, api);
+    if (result.failed_run_id) throw new Error(`Matching PR CI ${result.failed_run_id} did not pass; resolve it before publishing`);
+    if (!result.pending_run_id) return result;
+    if (now() >= deadline) throw new Error(`Matching PR CI ${result.pending_run_id} is still running; no duplicate build was started`);
+    console.error(`Waiting for matching PR CI ${result.pending_run_id}; not starting a second build`);
+    await sleep(Math.min(pollMs, deadline - now()));
+  }
 }
 
 export async function verifyEngine(root, directory) {
@@ -143,7 +160,7 @@ async function main() {
   if (action === "identity") return output({ key: inputKey(root), version: fs.readFileSync(path.join(root, "version"), "utf8").trim(), node: NODE_VERSION });
   if (action === "find") {
     if (!/^[\w.-]+\/[\w.-]+$/.test(opts.repo)) throw new Error("Invalid repository");
-    return output(await findValidatedRun(root, opts.repo, opts.pr || "0"));
+    return output(await waitForValidatedRun(root, opts.repo, opts.pr || "0"));
   }
   if (action === "verify-engine") return output({ restored: await verifyEngine(root, opts.directory) });
   if (action === "verify-packages") return verifyPackages(root, opts.directory);
